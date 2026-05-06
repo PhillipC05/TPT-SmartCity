@@ -1,0 +1,157 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tpt_smartcity
+      POSTGRES_PASSWORD: development_password_123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api-gateway:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api-gateway
+
+  # Microservices - all DB-backed
+  traffic-service:
+    build: ./services/traffic-service
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./services/traffic-service:/app
+
+  energy-service:
+    build: ./energy-service
+    ports:
+      - "3002:3002"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./energy-service:/app
+
+  environment-service:
+    build: ./environment-service
+    ports:
+      - "3003:3003"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./environment-service:/app
+
+  citizen-portal:
+    build: ./citizen-portal
+    ports:
+      - "3004:3004"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./citizen-portal:/app
+
+  safety-service:
+    build: ./safety-service
+    ports:
+      - "3006:3006"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./safety-service:/app
+
+  water-service:
+    build: ./water-service
+    ports:
+      - "3007:3007"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./water-service:/app
+
+  digital-twin:
+    build: ./digital-twin
+    ports:
+      - "3008:3008"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./digital-twin:/app
+
+  orchestrator:
+    build: ./orchestrator
+    ports:
+      - "3009:3009"
+    environment:
+      DATABASE_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./orchestrator:/app
+
+  db-init:
+    build: ./database
+    environment:
+      DATABASE_HOST: postgres
+    volumes:
+      - ./database:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

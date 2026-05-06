@@ -1,0 +1,16 @@
+{
+  "name": "@smartcity/traffic-service",
+  "version": "0.1.0",
+  "description": "Traffic Management Service",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "pg": "^8.12.0"
+  }
+
+}

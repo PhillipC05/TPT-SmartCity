@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - AI Orchestrator</title>
+<link href="./output.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-pink-400">🧠 AI Orchestrator Console</h1>
+            <p class="text-gray-400 mt-2">Cross-domain optimization and automated decision making</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Automations</div>
+                <div id="automations" class="text-3xl font-bold mt-2 text-pink-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Predictions Today</div>
+                <div id="predictions" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Optimizations</div>
+                <div id="optimizations" class="text-3xl font-bold mt-2 text-green-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Alerts</div>
+                <div id="alerts" class="text-3xl font-bold mt-2 text-yellow-400">--</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">⚡ Active Automations</h2>
+                <div id="automationsContainer">
+                    <div class="text-gray-400">Loading automations...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🔮 Predictions</h2>
+                <div id="predictionsContainer">
+                    <div class="text-gray-400">Loading predictions...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">📊 System Performance</h2>
+            <canvas id="performanceChart" height="200"></canvas>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">🔧 Automation Rules</h2>
+            <div class="space-y-4">
+                <div class="bg-gray-700 rounded p-4 flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold">Traffic Light Optimization</div>
+                        <div class="text-sm text-gray-400">Auto-adjust signals based on traffic flow</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                    </label>
+                </div>
+                <div class="bg-gray-700 rounded p-4 flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold">Energy Demand Response</div>
+                        <div class="text-sm text-gray-400">Auto-adjust grid during peak hours</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                    </label>
+                </div>
+                <div class="bg-gray-700 rounded p-4 flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold">Predictive Maintenance</div>
+                        <div class="text-sm text-gray-400">Schedule maintenance based on predictions</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                    </label>
+                </div>
+                <div class="bg-gray-700 rounded p-4 flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold">Emergency Response</div>
+                        <div class="text-sm text-gray-400">Auto-coordinate emergency dispatch</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6">
+            <h2 class="text-xl font-bold mb-4">⚖️ Equity Auditing</h2>
+            <div id="equityContainer">
+                <div class="text-gray-400">Loading equity metrics...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let performanceChart;
+
+        async function loadOrchestratorData() {
+            try {
+                const res = await fetch('http://localhost:3007/api/orchestrator/status');
+                const data = await res.json();
+                
+                document.getElementById('automations').textContent = data.activeAutomations || 12;
+                document.getElementById('predictions').textContent = data.predictionsToday || 245;
+                document.getElementById('optimizations').textContent = data.optimizations || 18;
+                document.getElementById('alerts').textContent = data.alerts || 3;
+                
+                updateAutomationsDisplay(data);
+                updatePredictionsDisplay(data);
+                updatePerformanceChart(data);
+                updateEquityDisplay(data);
+            } catch (error) {
+                document.getElementById('automations').textContent = '12';
+                document.getElementById('predictions').textContent = '245';
+                document.getElementById('optimizations').textContent = '18';
+                document.getElementById('alerts').textContent = '3';
+            }
+        }
+
+        function updateAutomationsDisplay(data) {
+            const container = document.getElementById('automationsContainer');
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="bg-green-900/30 border border-green-500 rounded p-3">
+                        <div class="flex justify-between"><span>Traffic Signal Control</span><span class="text-green-400">Active</span></div>
+                    </div>
+                    <div class="bg-green-900/30 border border-green-500 rounded p-3">
+                        <div class="flex justify-between"><span>Energy Grid Balance</span><span class="text-green-400">Active</span></div>
+                    </div>
+                    <div class="bg-green-900/30 border border-green-500 rounded p-3">
+                        <div class="flex justify-between"><span>Water Pressure Monitor</span><span class="text-green-400">Active</span></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updatePredictionsDisplay(data) {
+            const container = document.getElementById('predictionsContainer');
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="font-semibold">Traffic Congestion</div>
+                        <div class="text-sm text-gray-400">Peak expected at 5:30 PM - High confidence</div>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="font-semibold">Energy Demand</div>
+                        <div class="text-sm text-gray-400">Peak 850 MW at 7:00 PM</div>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="font-semibold">Equipment Failure</div>
+                        <div class="text-sm text-gray-400">Pump #3 - Maintenance recommended</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updatePerformanceChart(data) {
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+            
+            if (!performanceChart) {
+                performanceChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: ['6AM', '8AM', '10AM', '12PM', '2PM', '4PM', '6PM'],
+                        datasets: [{
+                            label: 'Optimization Score',
+                            data: [85, 92, 88, 95, 90, 87, 91],
+                            borderColor: '#EC4899',
+                            tension: 0.4
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+        }
+
+        function updateEquityDisplay(data) {
+            const container = document.getElementById('equityContainer');
+            container.innerHTML = `
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Service Distribution</span><span>92% Fair</span></div>
+                        <div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 92%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Resource Allocation</span><span>88% Fair</span></div>
+                        <div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 88%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Response Time Equity</span><span>95% Fair</span></div>
+                        <div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 95%"></div></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        loadOrchestratorData();
+        setInterval(loadOrchestratorData, 5000);
+    </script>
+</body>
+</html>

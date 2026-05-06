@@ -1,0 +1,139 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: smartcity
+spec:
+  selector:
+    app: backend
+  ports:
+    - protocol: TCP
+      port: 3000
+      targetPort: 3000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: energy-service
+  namespace: smartcity
+spec:
+  selector:
+    app: energy-service
+  ports:
+    - protocol: TCP
+      port: 3001
+      targetPort: 3001
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: water-service
+  namespace: smartcity
+spec:
+  selector:
+    app: water-service
+  ports:
+    - protocol: TCP
+      port: 3002
+      targetPort: 3002
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: environment-service
+  namespace: smartcity
+spec:
+  selector:
+    app: environment-service
+  ports:
+    - protocol: TCP
+      port: 3003
+      targetPort: 3003
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: safety-service
+  namespace: smartcity
+spec:
+  selector:
+    app: safety-service
+  ports:
+    - protocol: TCP
+      port: 3004
+      targetPort: 3004
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: traffic-service
+  namespace: smartcity
+spec:
+  selector:
+    app: traffic-service
+  ports:
+    - protocol: TCP
+      port: 3005
+      targetPort: 3005
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: digital-twin
+  namespace: smartcity
+spec:
+  selector:
+    app: digital-twin
+  ports:
+    - protocol: TCP
+      port: 3006
+      targetPort: 3006
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator
+  namespace: smartcity
+spec:
+  selector:
+    app: orchestrator
+  ports:
+    - protocol: TCP
+      port: 3007
+      targetPort: 3007
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: citizen-portal
+  namespace: smartcity
+spec:
+  selector:
+    app: citizen-portal
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: smartcity
+spec:
+  selector:
+    app: frontend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+  type: LoadBalancer

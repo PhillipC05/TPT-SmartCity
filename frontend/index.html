@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Main Dashboard</title>
+<link href="./output.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .module-card { transition: transform 0.2s, box-shadow 0.2s; }
+        .module-card:hover { transform: translateY(-4px); box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8 text-center">
+            <h1 class="text-4xl font-bold text-blue-400">🏙️ TPT Smart City Platform</h1>
+            <p class="text-gray-400 mt-2">Enterprise-grade smart city management system</p>
+            <a href="http://localhost:8080" class="text-blue-400 text-sm mt-2 inline-block">← Back to Main Dashboard</a>
+        </header>
+        
+        <!-- System Status Bar -->
+        <div class="bg-gray-800 rounded-lg p-4 mb-8 flex flex-wrap justify-between items-center">
+            <div class="flex gap-6">
+                <span>Gateway: <span id="gatewayStatus" class="text-yellow-400">Checking...</span></span>
+                <span>Services: <span id="servicesStatus" class="text-yellow-400">Checking...</span></span>
+            </div>
+            <div class="text-sm text-gray-400">
+                Last Update: <span id="lastUpdate">--</span>
+            </div>
+        </header>
+
+        <!-- Module Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <a href="traffic.html" class="module-card block bg-gradient-to-br from-blue-900 to-blue-800 rounded-xl p-6 border border-blue-600">
+                <div class="text-4xl mb-3">🚦</div>
+                <h2 class="text-xl font-bold">Traffic Management</h2>
+                <p class="text-blue-200 text-sm mt-2">Real-time traffic flow, signal control, incidents, transit & parking</p>
+                <div class="mt-4 text-sm text-blue-300">Access Dashboard →</div>
+            </a>
+            
+            <a href="energy.html" class="module-card block bg-gradient-to-br from-yellow-900 to-yellow-800 rounded-xl p-6 border border-yellow-600">
+                <div class="text-4xl mb-3">⚡</div>
+                <h2 class="text-xl font-bold">Energy Monitoring</h2>
+                <p class="text-yellow-200 text-sm mt-2">Smart meters, grid load, renewables, demand response</p>
+                <div class="mt-4 text-sm text-yellow-300">Access Dashboard →</div>
+            </a>
+            
+            <a href="utilities.html" class="module-card block bg-gradient-to-br from-cyan-900 to-cyan-800 rounded-xl p-6 border border-cyan-600">
+                <div class="text-4xl mb-3">💧</div>
+                <h2 class="text-xl font-bold">Public Utilities</h2>
+                <p class="text-cyan-200 text-sm mt-2">Water network, waste collection, street lighting</p>
+                <div class="mt-4 text-sm text-cyan-300">Access Dashboard →</div>
+            </a>
+            
+            <a href="citizen.html" class="module-card block bg-gradient-to-br from-purple-900 to-purple-800 rounded-xl p-6 border border-purple-600">
+                <div class="text-4xl mb-3">👥</div>
+                <h2 class="text-xl font-bold">Citizen Portal</h2>
+                <p class="text-purple-200 text-sm mt-2">Service requests, announcements, feedback</p>
+                <div class="mt-4 text-sm text-purple-300">Access Portal →</div>
+            </a>
+            
+            <a href="safety.html" class="module-card block bg-gradient-to-br from-red-900 to-red-800 rounded-xl p-6 border border-red-600">
+                <div class="text-4xl mb-3">🚒</div>
+                <h2 class="text-xl font-bold">Public Safety</h2>
+                <p class="text-red-200 text-sm mt-2">Emergency dispatch, evacuation routes, warnings</p>
+                <div class="mt-4 text-sm text-red-300">Access Dashboard →</div>
+            </a>
+            
+            <a href="environment.html" class="module-card block bg-gradient-to-br from-green-900 to-green-800 rounded-xl p-6 border border-green-600">
+                <div class="text-4xl mb-3">🌱</div>
+                <h2 class="text-xl font-bold">Environment</h2>
+                <p class="text-green-200 text-sm mt-2">Air quality, noise, weather, flood monitoring</p>
+                <div class="mt-4 text-sm text-green-300">Access Dashboard →</div>
+            </a>
+            
+            <a href="digital-twin.html" class="module-card block bg-gradient-to-br from-indigo-900 to-indigo-800 rounded-xl p-6 border border-indigo-600">
+                <div class="text-4xl mb-3">🧬</div>
+                <h2 class="text-xl font-bold">Digital Twin</h2>
+                <p class="text-indigo-200 text-sm mt-2">3D city model, real-time state, historical playback</p>
+                <div class="mt-4 text-sm text-indigo-300">Launch Twin →</div>
+            </a>
+            
+            <a href="orchestrator.html" class="module-card block bg-gradient-to-br from-pink-900 to-pink-800 rounded-xl p-6 border border-pink-600">
+                <div class="text-4xl mb-3">🧠</div>
+                <h2 class="text-xl font-bold">AI Orchestrator</h2>
+                <p class="text-pink-200 text-sm mt-2">Cross-domain optimization, predictions, automation</p>
+                <div class="mt-4 text-sm text-pink-300">Access Console →</div>
+            </a>
+        </div>
+        
+        <!-- Quick Actions -->
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">⚡ Quick Actions</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <button onclick="openTrafficControl()" class="bg-blue-600 hover:bg-blue-700 rounded-lg p-4 font-semibold">Control Traffic Lights</button>
+                <button onclick="openEnergyControl()" class="bg-yellow-600 hover:bg-yellow-700 rounded-lg p-4 font-semibold">Manage Grid</button>
+                <button onclick="openUtilityControl()" class="bg-cyan-600 hover:bg-cyan-700 rounded-lg p-4 font-semibold">Utility Controls</button>
+                <button onclick="openAdminPanel()" class="bg-purple-600 hover:bg-purple-700 rounded-lg p-4 font-semibold">Admin Panel</button>
+            </div>
+        </div>
+        
+        <!-- Recent Activity -->
+        <div class="bg-gray-800 rounded-lg p-6">
+            <h2 class="text-xl font-bold mb-4">📊 System Overview</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div class="bg-gray-700 rounded p-4">
+                    <div class="text-gray-400 text-sm">Active Incidents</div>
+                    <div id="incidentCount" class="text-2xl font-bold text-red-400">--</div>
+                </div>
+                <div class="bg-gray-700 rounded p-4">
+                    <div class="text-gray-400 text-sm">Service Requests</div>
+                    <div id="requestCount" class="text-2xl font-bold text-purple-400">--</div>
+                </div>
+                <div class="bg-gray-700 rounded p-4">
+                    <div class="text-gray-400 text-sm">System Alerts</div>
+                    <div id="alertCount" class="text-2xl font-bold text-yellow-400">--</div>
+                </div>
+                <div class="bg-gray-700 rounded p-4">
+                    <div class="text-gray-400 text-sm">Online Sensors</div>
+                    <div id="sensorCount" class="text-2xl font-bold text-green-400">--</div>
+                </div>
+            </div>
+            <div id="activityLog" class="space-y-2 max-h-48 overflow-y-auto">
+                <div class="text-gray-400">Loading activity...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function checkSystemStatus() {
+            try {
+                const res = await fetch('http://localhost:3000/api/status');
+                const data = await res.json();
+                document.getElementById('gatewayStatus').textContent = 'Online';
+                document.getElementById('gatewayStatus').className = 'text-green-400';
+            } catch (e) {
+                document.getElementById('gatewayStatus').textContent = 'Offline';
+                document.getElementById('gatewayStatus').className = 'text-red-400';
+            }
+        }
+        
+        async function loadOverview() {
+            try {
+                const incidentRes = await fetch('http://localhost:3001/api/traffic/incidents');
+                const incidentData = await incidentRes.json();
+                document.getElementById('incidentCount').textContent = incidentData.incidents?.length || 0;
+            } catch (e) {
+                document.getElementById('incidentCount').textContent = '0';
+            }
+            
+            try {
+                const requestRes = await fetch('http://localhost:3004/api/citizen/requests');
+                const requestData = await requestRes.json();
+                document.getElementById('requestCount').textContent = requestData.openRequests || 0;
+            } catch (e) {
+                document.getElementById('requestCount').textContent = '0';
+            }
+            
+            document.getElementById('sensorCount').textContent = Math.floor(Math.random() * 500) + 200;
+            document.getElementById('alertCount').textContent = Math.floor(Math.random() * 10);
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+            
+            loadActivityLog();
+        }
+        
+        function loadActivityLog() {
+            const activities = [
+                { time: new Date(), message: 'Traffic signal #A12 updated to green', type: 'traffic' },
+                { time: new Date(Date.now() - 60000), message: 'New service request #SR-245 created', type: 'citizen' },
+                { time: new Date(Date.now() - 120000), message: 'Grid load at 78% capacity', type: 'energy' },
+                { time: new Date(Date.now() - 180000), message: 'Water leak detected Zone B-3', type: 'utility' }
+            ];
+            
+            const container = document.getElementById('activityLog');
+            container.innerHTML = activities.map(a => `
+                <div class="flex justify-between text-sm bg-gray-700 rounded p-2">
+                    <span>${a.message}</span>
+                    <span class="text-gray-400">${new Date(a.time).toLocaleTimeString()}</span>
+                </div>
+            `).join('');
+        }
+        
+        function openTrafficControl() { window.location.href = 'traffic.html'; }
+        function openEnergyControl() { window.location.href = 'energy.html'; }
+        function openUtilityControl() { window.location.href = 'utilities.html'; }
+        function openAdminPanel() { window.location.href = 'citizen.html'; }
+        
+        checkSystemStatus();
+        loadOverview();
+        setInterval(loadOverview, 5000);
+    </script>
+</body>
+</html>

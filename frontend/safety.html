@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Public Safety</title>
+<link href="./output.css" rel="stylesheet">
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-red-400">🚒 Public Safety Dashboard</h1>
+            <p class="text-gray-400 mt-2">Emergency management and dispatch coordination</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Emergencies</div>
+                <div id="activeEmergencies" class="text-3xl font-bold mt-2 text-red-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Units Deployed</div>
+                <div id="unitsDeployed" class="text-3xl font-bold mt-2 text-blue-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Evacuations</div>
+                <div id="evacuations" class="text-3xl font-bold mt-2 text-yellow-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Public Warnings</div>
+                <div id="warnings" class="text-3xl font-bold mt-2 text-orange-400">--</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🚨 Active Emergencies</h2>
+                <div id="emergenciesContainer">
+                    <div class="text-gray-400">Loading emergencies...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🚑 Emergency Units</h2>
+                <div id="unitsContainer">
+                    <div class="text-gray-400">Loading units...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">📢 Public Warning Broadcast</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-sm text-gray-400 block mb-1">Warning Type</label>
+                    <select id="warningType" class="w-full bg-gray-700 rounded p-2 text-white">
+                        <option value="severe_weather">Severe Weather</option>
+                        <option value="flood">Flood Warning</option>
+                        <option value="fire">Fire Alert</option>
+                        <option value="evacuation">Evacuation Notice</option>
+                        <option value="security">Security Alert</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-sm text-gray-400 block mb-1">Message</label>
+                    <textarea id="warningMessage" rows="3" class="w-full bg-gray-700 rounded p-2 text-white"></textarea>
+                </div>
+                <button onclick="sendWarning()" class="bg-red-600 hover:bg-red-700 rounded p-3 font-semibold">Send Warning</button>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6">
+            <h2 class="text-xl font-bold mb-4">🗺️ Evacuation Routes</h2>
+            <div id="evacuationContainer">
+                <div class="text-gray-400">Loading evacuation routes...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadSafetyData() {
+            try {
+                const res = await fetch('http://localhost:3006/api/safety/incidents/dashboard');
+                const data = await res.json();
+                
+                document.getElementById('activeEmergencies').textContent = data.activeIncidents || 0;
+                document.getElementById('unitsDeployed').textContent = data.totalRespondersActive || 0;
+                document.getElementById('evacuations').textContent = data.peopleEvacuated || 0;
+                document.getElementById('warnings').textContent = 2; // Mock from warnings endpoint
+                
+                updateEmergenciesDisplay(data);
+                updateUnitsDisplay(data);
+                updateEvacuationDisplay(data);
+            } catch (error) {
+                document.getElementById('activeEmergencies').textContent = '0';
+            }
+        }
+
+        function updateEmergenciesDisplay(data) {
+            const container = document.getElementById('emergenciesContainer');
+            if (!data.incidents || data.incidents.length === 0) {
+                container.innerHTML = '<div class="text-green-400">No active emergencies</div>';
+                return;
+            }
+            
+            container.innerHTML = data.incidents.map(inc => `
+                <div class="bg-gray-700 border-l-4 border-red-500 rounded p-4 mb-3">
+                    <div class="font-semibold">${inc.type?.toUpperCase() || 'EMERGENCY'}</div>
+                    <div class="text-sm text-gray-300 mt-1">${inc.location || 'Unknown location'}</div>
+                    <div class="text-xs text-gray-400 mt-1">Severity: ${inc.severity || 'medium'}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateUnitsDisplay(data) {
+            const container = document.getElementById('unitsContainer');
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>🚑 Ambulances</span>
+                        <span class="text-green-400">${12} available</span>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>🚒 Fire Trucks</span>
+                        <span class="text-green-400">${8} available</span>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>🚓 Police Units</span>
+                        <span class="text-green-400">${24} available</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function updateEvacuationDisplay() {
+            const container = document.getElementById('evacuationContainer');
+            try {
+                const res = await fetch('http://localhost:3006/api/safety/evacuation/routes');
+                const data = await res.json();
+                container.innerHTML = data.routes.map(route => `
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="font-semibold">${route.name}</div>
+                        <div class="text-sm text-gray-400">${route.current_status} - ${route.estimated_time} min</div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                container.innerHTML = '<div class="text-gray-400">Error loading routes</div>';
+            }
+        }
+
+        async function sendWarning() {
+            const type = document.getElementById('warningType').value;
+            const message = document.getElementById('warningMessage').value;
+            
+            try {
+                await fetch('http://localhost:3006/api/safety/warnings/broadcast', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        level: 'advisory', 
+                        type, 
+                        title: 'Public Alert', 
+                        message,
+                         area: ['city-wide']
+                    })
+                });
+                alert('Warning broadcast successfully!');
+                document.getElementById('warningMessage').value = '';
+                loadSafetyData();
+            } catch (error) {
+                alert('Failed to send warning');
+            }
+        }
+
+        loadSafetyData();
+        updateEvacuationDisplay();
+        setInterval(loadSafetyData, 5000);
+    </script>
+</body>
+</html>
+

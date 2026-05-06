@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Citizen Portal</title>
+<link href="./output.css" rel="stylesheet">
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-purple-400">👥 Citizen Portal</h1>
+            <p class="text-gray-400 mt-2">Service requests, announcements, feedback & live updates</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Portal Status</div>
+                <div id="portalStatus" class="text-3xl font-bold mt-2 text-red-400">Offline</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Open Requests</div>
+                <div id="openRequests" class="text-3xl font-bold mt-2 text-purple-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Announcements</div>
+                <div id="activeAnnouncements" class="text-3xl font-bold mt-2 text-orange-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Recent Feedback</div>
+                <div id="recentFeedback" class="text-3xl font-bold mt-2 text-blue-400">--</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">📋 My Service Requests</h2>
+                <div id="requestsContainer">
+                    <div class="text-gray-400">Loading requests...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">📢 Active Announcements</h2>
+                <div id="announcementsContainer">
+                    <div class="text-gray-400">Loading announcements...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">📝 Submit Service Request</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Request Type</label>
+                        <select id="requestType" class="w-full bg-gray-700 rounded p-2 text-white">
+                            <option value="street_light">Street Light Out</option>
+                            <option value="pothole">Pothole Report</option>
+                            <option value="waste_collection">Waste Pickup Issue</option>
+                            <option value="water_issue">Water Pressure/Quality</option>
+                            <option value="traffic_signal">Traffic Signal</option>
+                            <option value="parking">Parking Issue</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Location</label>
+                        <input type="text" id="requestLocation" placeholder="Street address or intersection" class="w-full bg-gray-700 rounded p-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Description</label>
+                        <textarea id="requestDescription" rows="3" placeholder="Describe the issue in detail" class="w-full bg-gray-700 rounded p-2 text-white"></textarea>
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Contact Email</label>
+                        <input type="email" id="requestContact" placeholder="your@email.com" class="w-full bg-gray-700 rounded p-2 text-white">
+                    </div>
+                    <button onclick="submitRequest()" class="w-full bg-purple-600 hover:bg-purple-700 rounded p-3 text-white font-semibold transition-colors">Submit Request</button>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">💬 Provide Feedback</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Category</label>
+                        <select id="feedbackCategory" class="w-full bg-gray-700 rounded p-2 text-white">
+                            <option value="service_quality">Service Quality</option>
+                            <option value="app_experience">App Experience</option>
+                            <option value="suggestion">Improvement Suggestion</option>
+                            <option value="complaint">Complaint</option>
+                            <option value="compliment">Positive Feedback</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Rating (1-5)</label>
+                        <div class="flex gap-1">
+                            <button onclick="setRating(1)" class="rating-btn w-12 h-12 bg-gray-700 rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all">1</button>
+                            <button onclick="setRating(2)" class="rating-btn w-12 h-12 bg-gray-700 rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all">2</button>
+                            <button onclick="setRating(3)" class="rating-btn w-12 h-12 bg-gray-700 rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all">3</button>
+                            <button onclick="setRating(4)" class="rating-btn w-12 h-12 bg-gray-700 rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all">4</button>
+                            <button onclick="setRating(5)" class="rating-btn w-12 h-12 bg-gray-700 rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all">5</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Comments</label>
+                        <textarea id="feedbackComments" rows="3" placeholder="Share your thoughts..." class="w-full bg-gray-700 rounded p-2 text-white"></textarea>
+                    </div>
+                    <button onclick="submitFeedback()" class="w-full bg-blue-600 hover:bg-blue-700 rounded p-3 text-white font-semibold transition-colors">Send Feedback</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6">
+            <h2 class="text-xl font-bold mb-4">🔔 Live Service Updates</h2>
+            <div id="statusUpdates">
+                <div class="text-gray-400">Loading live updates...</div>
+            </div>
+        </div>
+
+        <div class="mt-8 p-6 bg-gray-800 rounded-lg">
+            <h2 class="text-xl font-bold mb-4">📱 Notification Preferences</h2>
+            <div class="space-y-3">
+                <label class="flex items-center">
+                    <input type="checkbox" id="pref-emergency" checked class="rounded">
+                    <span class="ml-2 text-sm">Emergency Alerts</span>
+                </label>
+                <label class="flex items-center">
+                    <input type="checkbox" id="pref-maintenance" checked class="rounded">
+                    <span class="ml-2 text-sm">Maintenance Notices</span>
+                </label>
+                <label class="flex items-center">
+                    <input type="checkbox" id="pref-announce" class="rounded">
+                    <span class="ml-2 text-sm">General Announcements</span>
+                </label>
+                <button onclick="updatePreferences()" class="w-full bg-indigo-600 hover:bg-indigo-700 rounded p-3 text-white font-semibold mt-4 transition-colors">Update Preferences</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedRating = 3;
+        let notificationPrefs = { emergency: true, maintenance: true, announcements: false };
+
+        async function updateCitizenDashboard() {
+            try {
+                const requestsRes = await fetch('http://localhost:3004/api/citizen/requests');
+                const requestsData = await requestsRes.json();
+                
+                const announcementsRes = await fetch('http://localhost:3004/api/citizen/announcements');
+                const announcementsData = await announcementsRes.json();
+                
+                const updatesRes = await fetch('http://localhost:3004/api/citizen/status-updates');
+                const updatesData = await updatesRes.json();
+
+                const feedbackRes = await fetch('http://localhost:3004/api/citizen/feedback/recent?limit=5');
+                const feedbackData = await feedbackRes.json();
+
+                // Update metrics
+                document.getElementById('portalStatus').textContent = 'Online';
+                document.getElementById('portalStatus').className = 'text-3xl font-bold mt-2 text-green-400';
+                document.getElementById('openRequests').textContent = requestsData.openRequests || 0;
+                document.getElementById('activeAnnouncements').textContent = announcementsData.active || 0;
+                document.getElementById('recentFeedback').textContent = feedbackData.total || 0;
+                
+                updateRequestsDisplay(requestsData);
+                updateAnnouncementsDisplay(announcementsData);
+                updateStatusUpdatesDisplay(updatesData);
+                updateFeedbackDisplay(feedbackData);
+                
+            } catch (error) {
+                document.getElementById('portalStatus').textContent = 'Offline';
+                document.getElementById('portalStatus').className = 'text-3xl font-bold mt-2 text-red-400';
+                console.error('Dashboard update error:', error);
+            }
+        }
+
+        function updateRequestsDisplay(data) {
+            const container = document.getElementById('requestsContainer');
+            if (!data.requests || data.requests.length === 0) {
+                container.innerHTML = '<div class="text-green-400 text-center py-8">No requests found 🎉</div>';
+                return;
+            }
+            container.innerHTML = data.requests.map(request => `
+                <div class="bg-gray-700 p-4 rounded-lg mb-3 border-l-4 ${
+                    request.status === 'resolved' ? 'border-green-500' :
+                    request.status === 'in_progress' ? 'border-blue-500' : 
+                    request.status === 'assigned' ? 'border-yellow-500' : 'border-gray-500'
+                }">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="font-bold text-lg">${request.id}</span>
+                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-opacity-20 ${
+                            request.status === 'resolved' ? 'bg-green-500 text-green-100' :
+                            request.status === 'in_progress' ? 'bg-blue-500 text-blue-100' :
+                            'bg-yellow-500 text-yellow-100'
+                        }">${request.status.replace('_', ' ').toUpperCase()}</span>
+                    </div>
+                    <div class="text-sm">${request.type.replace('_', ' ').toUpperCase()}</div>
+                    <div class="text-gray-400 text-xs mt-1">${request.location}</div>
+                    <div class="text-xs text-gray-500 mt-2">${new Date(request.submitted).toLocaleString()}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateAnnouncementsDisplay(data) {
+            const container = document.getElementById('announcementsContainer');
+            container.innerHTML = data.announcements.map(ann => `
+                <div class="bg-gray-700 border-l-4 p-4 mb-3 rounded-lg ${
+                    ann.priority === 'high' ? 'border-red-500' :
+                    ann.priority === 'medium' ? 'border-yellow-500' :
+                    'border-blue-500'
+                }">
+                    <div class="font-bold">${ann.title}</div>
+                    <div class="text-sm mt-1">${ann.message}</div>
+                    <div class="text-xs text-gray-500 mt-2">Expires: ${new Date(ann.expires).toLocaleDateString()}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateStatusUpdatesDisplay(data) {
+            const container = document.getElementById('statusUpdates');
+            container.innerHTML = data.updates.map(update => `
+                <div class="bg-gray-700 p-4 rounded-lg mb-3">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="font-bold capitalize">${update.service}</span>
+                        <span class="text-xs text-gray-500">${new Date(update.time).toLocaleTimeString()}</span>
+                    </div>
+                    <div class="text-sm">${update.message}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateFeedbackDisplay(data) {
+            // Placeholder for feedback display
+            document.getElementById('recentFeedback').textContent = data.total || data.feedback?.length || 0;
+        }
+
+        async function submitRequest() {
+            const type = document.getElementById('requestType').value;
+            const location = document.getElementById('requestLocation').value;
+            const description = document.getElementById('requestDescription').value;
+            const contact = document.getElementById('requestContact').value;
+            
+            if (!location || !description) {
+                alert('Please provide location and description');
+                return;
+            }
+            
+            try {
+                const response = await fetch('http://localhost:3004/api/citizen/requests', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type, location, description, contact })
+                });
+                
+                if (response.ok) {
+                    alert('✅ Request submitted successfully!');
+                    document.getElementById('requestLocation').value = '';
+                    document.getElementById('requestDescription').value = '';
+                    document.getElementById('requestContact').value = '';
+                    updateCitizenDashboard();
+                } else {
+                    alert('Failed to submit request. Please try again.');
+                }
+            } catch (error) {
+                alert('Connection error. Please check if the service is running.');
+            }
+        }
+
+        function setRating(rating) {
+            selectedRating = rating;
+            document.querySelectorAll('.rating-btn').forEach((btn, idx) => {
+                btn.className = `rating-btn w-12 h-12 ${idx < rating ? 'bg-purple-600' : 'bg-gray-700'} rounded-lg hover:bg-purple-600 flex items-center justify-center font-bold transition-all`;
+            });
+        }
+
+        async function submitFeedback() {
+            const category = document.getElementById('feedbackCategory').value;
+            const comments = document.getElementById('feedbackComments').value;
+            
+            if (!comments.trim()) {
+                alert('Please add some comments');
+                return;
+            }
+            
+            try {
+                const response = await fetch('http://localhost:3004/api/citizen/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ category, rating: selectedRating, comments })
+                });
+                
+                if (response.ok) {
+                    alert('✅ Thank you for your feedback!');
+                    document.getElementById('feedbackComments').value = '';
+                    setRating(3);
+                    updateCitizenDashboard();
+                } else {
+                    alert('Failed to submit feedback');
+                }
+            } catch (error) {
+                alert('Connection error. Please check if the service is running.');
+            }
+        }
+
+        async function updatePreferences() {
+            notificationPrefs.emergency = document.getElementById('pref-emergency').checked;
+            notificationPrefs.maintenance = document.getElementById('pref-maintenance').checked;
+            notificationPrefs.announcements = document.getElementById('pref-announce').checked;
+            
+            try {
+                await fetch('http://localhost:3004/api/citizen/notifications/subscribe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        deviceId: 'browser-' + Date.now(),
+                        preferences: Object.keys(notificationPrefs).filter(k => notificationPrefs[k])
+                    })
+                });
+                alert('✅ Notification preferences updated');
+            } catch (error) {
+                alert('Failed to update preferences');
+            }
+        }
+
+        // Initial load
+        updateCitizenDashboard();
+        setRating(3);
+        setInterval(updateCitizenDashboard, 10000);
+    </script>
+</body>
+</html>
+

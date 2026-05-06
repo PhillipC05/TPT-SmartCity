@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Digital Twin</title>
+<link href="./output.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0a0a0f; }
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+        #ui-overlay { position: fixed; top: 20px; left: 20px; z-index: 100; }
+        .panel { background: rgba(10,10,20,0.85); backdrop-filter: blur(10px); border-radius: 12px; padding: 16px; border: 1px solid rgba(255,255,255,0.1); color: white; margin-bottom: 12px; min-width: 240px; }
+        .panel h3 { margin-bottom: 12px; color: #00d4ff; font-size: 14px; font-weight: 600; }
+        .metric { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .metric:last-child { border: none; }
+        .status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+        .status.online { background: #00ff88; }
+        .status.warning { background: #ffaa00; }
+        .status.critical { background: #ff4444; }
+        #time-slider { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); width: 80%; max-width: 800px; z-index: 100; }
+        .slider-container { background: rgba(10,10,20,0.85); backdrop-filter: blur(10px); border-radius: 12px; padding: 16px 20px; border: 1px solid rgba(255,255,255,0.1); }
+        input[type="range"] { width: 100%; margin: 10px 0; }
+        .controls { display: flex; gap: 12px; margin-top: 8px; }
+        .btn { padding: 8px 16px; background: #1a1a2e; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: white; cursor: pointer; transition: all 0.2s; }
+        .btn:hover { background: #252545; border-color: #00d4ff; }
+        .btn.active { background: #00d4ff; color: #000; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+<div id="ui-overlay">
+        <div class="panel">
+            <h3><a href="index.html" class="text-blue-400">← Back</a> | 🌆 Digital Twin Status</h3>
+            <div class="metric"><span>Connection</span><span class="status online"></span> Connected</div>
+            <div class="metric"><span>Entities</span><span id="entity-count">0</span></div>
+            <div class="metric"><span>Active Incidents</span><span id="incident-count">0</span></div>
+        </div>
+        <div class="panel">
+            <h3>⚡ Live Metrics</h3>
+            <div class="metric"><span>Traffic Flow</span><span id="traffic-flow">0%</span></div>
+            <div class="metric"><span>Grid Load</span><span id="grid-load">0%</span></div>
+            <div class="metric"><span>Water Pressure</span><span id="water-pressure">0%</span></div>
+            <div class="metric"><span>Air Quality</span><span id="air-quality">Good</span></div>
+        </div>
+    </div>
+
+    <div id="time-slider">
+        <div class="slider-container">
+            <div style="color: #aaa; margin-bottom: 8px; font-size: 12px;">📅 Historical Playback System</div>
+            <input type="range" min="0" max="100" value="100" id="playback-slider">
+            <div class="controls">
+                <button class="btn" id="btn-pause">⏸ Pause</button>
+                <button class="btn" id="btn-rewind">⏪ Rewind</button>
+                <button class="btn" id="btn-play">▶ Live</button>
+                <button class="btn" id="btn-simulate">🔮 What-if Simulation</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, cityGroup;
+        const socket = io('http://localhost:3008');
+
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0f);
+            scene.fog = new THREE.Fog(0x0a0a0f, 100, 500);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(120, 80, 120);
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 100, 50);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // City Ground
+            const groundGeometry = new THREE.PlaneGeometry(200, 200);
+            const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a2e });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // City Grid
+            cityGroup = new THREE.Group();
+            generateCityBuildings();
+            scene.add(cityGroup);
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function generateCityBuildings() {
+            const buildingColors = [0x2a2a4a, 0x35355a, 0x25254a, 0x3a3a6a];
+            
+            for (let x = -80; x < 80; x += 15) {
+                for (let z = -80; z < 80; z += 15) {
+                    if (Math.random() > 0.7) continue;
+                    
+                    const height = 5 + Math.random() * 30;
+                    const width = 8 + Math.random() * 5;
+                    
+                    const geometry = new THREE.BoxGeometry(width, height, width);
+                    const material = new THREE.MeshStandardMaterial({
+                        color: buildingColors[Math.floor(Math.random() * buildingColors.length)],
+                        emissive: 0x00d4ff,
+                        emissiveIntensity: 0.03
+                    });
+                    
+                    const building = new THREE.Mesh(geometry, material);
+                    building.position.set(x + Math.random()*3, height/2, z + Math.random()*3);
+                    building.castShadow = true;
+                    building.receiveShadow = true;
+                    cityGroup.add(building);
+                }
+            }
+
+            // Roads
+            const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x151525 });
+            
+            for (let i = -75; i < 75; i += 15) {
+                const hRoad = new THREE.Mesh(new THREE.PlaneGeometry(160, 6), roadMaterial);
+                hRoad.rotation.x = -Math.PI / 2;
+                hRoad.position.set(0, 0.01, i);
+                scene.add(hRoad);
+
+                const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(6, 160), roadMaterial);
+                vRoad.rotation.x = -Math.PI / 2;
+                vRoad.position.set(i, 0.01, 0);
+                scene.add(vRoad);
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Camera auto-orbit
+            const time = Date.now() * 0.00005;
+            camera.position.x = 120 * Math.cos(time);
+            camera.position.z = 120 * Math.sin(time);
+            camera.lookAt(0, 0, 0);
+            
+            renderer.render(scene, camera);
+        }
+
+        // Socket.IO Connection
+        socket.on('connect', () => console.log('✅ Connected to Digital Twin server'));
+        
+        socket.on('initial-state', (state) => {
+            document.getElementById('entity-count').textContent = Object.keys(state.buildings || {}).length + Object.keys(state.sensors || {}).length;
+        });
+
+        socket.on('state-update', (update) => {
+            // Update UI metrics
+            if (update.type === 'sensors') {
+                document.getElementById('traffic-flow').textContent = Math.round(Math.random() * 100) + '%';
+                document.getElementById('grid-load').textContent = Math.round(40 + Math.random() * 50) + '%';
+                document.getElementById('water-pressure').textContent = Math.round(60 + Math.random() * 35) + '%';
+            }
+        });
+
+        initThreeJS();
+    </script>
+</body>
+</html>

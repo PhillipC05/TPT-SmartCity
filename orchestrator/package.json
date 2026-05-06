@@ -1,0 +1,22 @@
+{
+  "name": "ai-orchestrator",
+  "version": "1.0.0",
+  "description": "TPT Smart City AI Orchestrator Module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mqtt": "^5.3.0",
+    "eventemitter3": "^5.0.1",
+    "node-cache": "^5.1.2",
+    "lodash": "^4.17.21",
+    "ml-regression": "^5.0.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

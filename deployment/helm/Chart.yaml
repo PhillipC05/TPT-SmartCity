@@ -1,0 +1,20 @@
+apiVersion: v2
+name: smartcity
+description: TPT SmartCity Platform Helm Chart
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.24.0-0"
+home: https://github.com/TPT-SmartCity/platform
+sources:
+  - https://github.com/TPT-SmartCity/platform
+maintainers:
+  - name: TPT SmartCity Team
+    email: dev@tpt-smartcity.org
+keywords:
+  - smartcity
+  - iot
+  - monitoring
+  - dashboard
+annotations:
+  category: Infrastructure

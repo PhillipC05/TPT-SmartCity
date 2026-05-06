@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Public Utilities</title>
+<link href="./output.css" rel="stylesheet">
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-cyan-400">💧 Public Utilities Dashboard</h1>
+            <p class="text-gray-400 mt-2">Water, waste and municipal services monitoring</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Water Pressure</div>
+                <div id="waterPressure" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Flow Rate</div>
+                <div id="waterFlow" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Quality Index</div>
+                <div id="waterQuality" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Outages</div>
+                <div id="activeOutages" class="text-3xl font-bold mt-2">--</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🌊 Water Network</h2>
+                <div id="waterNetwork">
+                    <div class="text-gray-400">Loading network data...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🚧 Active Outages</h2>
+                <div id="outagesContainer">
+                    <div class="text-gray-400">Loading outages...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🗑️ Waste Collection</h2>
+                <div id="wasteContainer">
+                    <div class="text-gray-400">Loading waste data...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">💡 Street Lighting</h2>
+                <div id="lightingContainer">
+                    <div class="text-gray-400">Loading lighting data...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">💰 Billing Overview</h2>
+                <div id="billingContainer">
+                    <div class="text-gray-400">Loading billing data...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🔧 Maintenance Schedule</h2>
+                <div id="maintenanceContainer">
+                    <div class="text-gray-400">Loading maintenance data...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mt-8">
+            <h2 class="text-xl font-bold mb-4">System Status</h2>
+            <div class="space-y-2">
+                <div class="flex justify-between">
+                    <span>Gateway API</span>
+                    <span id="gatewayStatus" class="text-yellow-400">Checking...</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Water Service</span>
+                    <span id="waterStatus" class="text-yellow-400">Checking...</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Last Update</span>
+                    <span id="lastUpdate">--</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function updateUtilitiesDashboard() {
+            try {
+                // Check gateway status (mock)
+                document.getElementById('gatewayStatus').textContent = 'Online';
+                document.getElementById('gatewayStatus').className = 'text-green-400';
+
+                // Water network data
+                const waterRes = await fetch('http://localhost:3003/api/water/network');
+                const waterData = await waterRes.json();
+                document.getElementById('waterStatus').textContent = 'Online';
+                document.getElementById('waterStatus').className = 'text-green-400';
+                
+                document.getElementById('waterPressure').textContent = waterData.pressure.toFixed(1) + ' bar';
+                document.getElementById('waterFlow').textContent = waterData.flowRate.toLocaleString() + ' L/s';
+                document.getElementById('waterQuality').textContent = waterData.qualityIndex.toFixed(1) + '%';
+                
+                updateWaterNetworkDisplay(waterData);
+
+                // Outages
+                const outagesRes = await fetch('http://localhost:3003/api/water/outages');
+                const outagesData = await outagesRes.json();
+                document.getElementById('activeOutages').textContent = outagesData.activeOutages;
+                updateOutagesDisplay(outagesData);
+
+                // Waste
+                const wasteRes = await fetch('http://localhost:3003/api/waste/collection');
+                const wasteData = await wasteRes.json();
+                updateWasteDisplay(wasteData);
+
+                // Lighting
+                const lightingRes = await fetch('http://localhost:3003/api/lighting/status');
+                const lightingData = await lightingRes.json();
+                updateLightingDisplay(lightingData);
+
+                // Billing
+                const billingRes = await fetch('http://localhost:3003/api/billing/overview');
+                const billingData = await billingRes.json();
+                updateBillingDisplay(billingData);
+
+                // Maintenance
+                const maintRes = await fetch('http://localhost:3003/api/maintenance/schedule');
+                const maintData = await maintRes.json();
+                updateMaintenanceDisplay(maintData);
+
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+                
+            } catch (error) {
+                console.error('Dashboard update error:', error);
+                document.getElementById('gatewayStatus').textContent = 'Offline';
+                document.getElementById('gatewayStatus').className = 'text-red-400';
+                document.getElementById('waterStatus').textContent = 'Offline';
+                document.getElementById('waterStatus').className = 'text-red-400';
+            }
+        }
+
+        function updateWaterNetworkDisplay(data) {
+            const container = document.getElementById('waterNetwork');
+            container.innerHTML = `
+                <div class="mb-4 p-4 bg-gray-700 rounded-lg">
+                    <div class="flex justify-between text-sm mb-2">
+                        <span>Daily Consumption:</span>
+                        <span class="font-semibold">${data.consumptionToday.toLocaleString()} L</span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span>Leak Alert:</span>
+                        <span class="font-semibold ${data.leakDetected ? 'text-red-400' : 'text-green-400'}">
+                            ${data.leakDetected ? '⚠️ ACTIVE' : '✅ OK'}
+                        </span>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    ${data.sensors.map(sensor => `
+                        <div class="bg-gray-700 p-3 rounded-lg">
+                            <div class="flex justify-between items-center">
+                                <span class="font-semibold">${sensor.name}</span>
+                                <span class="text-sm text-gray-400">${sensor.status}</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 text-sm mt-1">
+                                <div>P: ${sensor.pressure?.toFixed(1) || '--'} bar</div>
+                                <div>F: ${sensor.flow || 0} L/s</div>
+                                <div>Q: ${sensor.qualityIndex?.toFixed(1) || '--'}%</div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function updateOutagesDisplay(data) {
+            const container = document.getElementById('outagesContainer');
+            if (data.activeOutages === 0) {
+                container.innerHTML = '<div class="text-green-400 p-4 text-center">No active outages ✅</div>';
+                return;
+            }
+            container.innerHTML = data.outages.map(outage => `
+                <div class="bg-gray-700 border-l-4 border-red-500 rounded-lg p-4 mb-3">
+                    <div class="font-semibold text-lg">${outage.type.toUpperCase().replace('_', ' ')}</div>
+                    <div class="text-gray-300 mt-1">${outage.location}</div>
+                    <div class="grid grid-cols-2 gap-2 text-sm mt-2">
+                        <div>Affected: <span class="font-semibold">${outage.affected}</span></div>
+                        <div>ETA: <span class="font-semibold">${outage.estimatedRepair}</span></div>
+                    </div>
+                    <div class="text-xs mt-1 text-yellow-400">${outage.status.replace('_', ' ')}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateWasteDisplay(data) {
+            const container = document.getElementById('wasteContainer');
+            container.innerHTML = `
+                <div class="mb-4 p-4 bg-gray-700 rounded-lg">
+                    <div class="grid grid-cols-3 gap-4 text-center">
+                        <div><span class="text-2xl font-bold">${data.scheduledToday}</span><br><span class="text-xs text-gray-400">Scheduled</span></div>
+                        <div><span class="text-2xl font-bold text-green-400">${data.completed}</span><br><span class="text-xs text-gray-400">Completed</span></div>
+                        <div><span class="text-2xl font-bold text-yellow-400">${data.inProgress}</span><br><span class="text-xs text-gray-400">In Progress</span></div>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    ${data.routes.map(route => `
+                        <div class="bg-gray-700 p-3 rounded-lg">
+                            <div class="flex justify-between items-center">
+                                <span class="font-semibold">${route.name}</span>
+                                <span class="px-2 py-1 rounded text-xs font-semibold ${route.status === 'completed' ? 'bg-green-600' : route.status === 'active' ? 'bg-yellow-600' : 'bg-gray-600'}">${route.status}</span>
+                            </div>
+                            <div class="text-sm text-gray-400 mt-1">Bins: ${route.binsCollected} | Next: ${route.nextZone}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function updateLightingDisplay(data) {
+            const container = document.getElementById('lightingContainer');
+            container.innerHTML = `
+                <div class="mb-4 p-4 bg-gray-700 rounded-lg">
+                    <div class="grid grid-cols-2 gap-4 text-center">
+                        <div><span class="text-2xl font-bold">${data.totalLights}</span><br><span class="text-xs text-gray-400">Total Lights</span></div>
+                        <div><span class="text-2xl font-bold text-green-400">${data.online}</span><br><span class="text-xs text-gray-400">Online</span></div>
+                        <div><span class="text-2xl font-bold">${data.powered}</span><br><span class="text-xs text-gray-400">Powered</span></div>
+                        <div><span class="text-2xl font-bold">${data.dimLevel}%</span><br><span class="text-xs text-gray-400">Avg Dim</span></div>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    ${data.zones.map(zone => `
+                        <div class="bg-gray-700 p-3 rounded-lg">
+                            <div class="flex justify-between">
+                                <span class="font-semibold">${zone.name}</span>
+                                <span class="text-sm text-yellow-400">${zone.brightness}%</span>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function updateBillingDisplay(data) {
+            const container = document.getElementById('billingContainer');
+            container.innerHTML = `
+                <div class="space-y-3">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Accounts</span>
+                        <span class="font-bold">${data.totalAccounts.toLocaleString()}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Pending Invoices</span>
+                        <span class="font-bold text-yellow-400">${data.pendingInvoices}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Monthly Revenue</span>
+                        <span class="font-bold text-green-400">$${data.monthlyRevenue.toLocaleString()}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Payment Rate</span>
+                        <span class="font-bold">${data.paymentRate}%</span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-400">Due Date</span>
+                        <span class="font-semibold">${new Date(data.dueDate).toLocaleDateString()}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateMaintenanceDisplay(data) {
+            const container = document.getElementById('maintenanceContainer');
+            if (data.overdue > 0) {
+                container.innerHTML = `
+                    <div class="mb-4 p-4 bg-red-900/50 border border-red-500 rounded-lg">
+                        <div class="text-red-300 font-bold">⚠️ ${data.overdue} OVERDUE TASKS</div>
+                    </div>
+                `;
+            }
+            container.innerHTML += data.tasks.slice(0, 3).map(task => `
+                <div class="bg-gray-700 p-3 rounded-lg mb-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold">${task.asset}</span>
+                        <span class="px-2 py-1 rounded text-xs font-semibold ${task.priority === 'high' ? 'bg-red-600' : task.priority === 'medium' ? 'bg-yellow-600' : 'bg-green-600'}">${task.priority.toUpperCase()}</span>
+                    </div>
+                    <div class="text-sm text-gray-400">${task.type}</div>
+                    <div class="text-xs text-gray-500">Due: ${new Date(task.due).toLocaleDateString()}</div>
+                </div>
+            `).join('') + (data.tasks.length > 3 ? '<div class="text-center text-gray-400 text-sm mt-2">+ ' + (data.tasks.length - 3) + ' more</div>' : '');
+        }
+
+        // Initial load
+        updateUtilitiesDashboard();
+        setInterval(updateUtilitiesDashboard, 5000);
+    </script>
+</body>
+</html>
+

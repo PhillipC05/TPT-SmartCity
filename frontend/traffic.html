@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Traffic Dashboard</title>
+<link href="./output.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-blue-400">🚦 Smart City Traffic Dashboard</h1>
+            <p class="text-gray-400 mt-2">Real-time traffic monitoring system</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Active Sensors</div>
+                <div id="sensorCount" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Intersections</div>
+                <div id="intersectionCount" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Average Speed</div>
+                <div id="averageSpeed" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Congestion Level</div>
+                <div id="congestionLevel" class="text-3xl font-bold mt-2">--</div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">Traffic Flow</h2>
+            <canvas id="trafficChart" height="200"></canvas>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">System Status</h2>
+            <div class="space-y-2">
+                <div class="flex justify-between">
+                    <span>Gateway API</span>
+                    <span id="gatewayStatus" class="text-yellow-400">Checking...</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Traffic Service</span>
+                    <span id="trafficStatus" class="text-yellow-400">Checking...</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Last Update</span>
+                    <span id="lastUpdate">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mt-8">
+            <h2 class="text-xl font-bold mb-4">🚦 Traffic Light Control</h2>
+            <div id="trafficLightsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="text-gray-400">Loading traffic lights...</div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mt-8">
+            <h2 class="text-xl font-bold mb-4">⚠️ Active Incidents</h2>
+            <div id="incidentsContainer">
+                <div class="text-gray-400">Loading incidents...</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🚌 Public Transit</h2>
+                <div id="transitContainer">
+                    <div class="text-gray-400">Loading transit vehicles...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🅿️ Parking Status</h2>
+                <div id="parkingContainer">
+                    <div class="text-gray-400">Loading parking lots...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mt-8">
+            <h2 class="text-xl font-bold mb-4">📍 Route Optimizer</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div>
+                    <label class="text-sm text-gray-400 block mb-1">Origin</label>
+                    <input type="text" id="routeOrigin" placeholder="Start location" class="w-full bg-gray-700 rounded p-2 text-white">
+                </div>
+                <div>
+                    <label class="text-sm text-gray-400 block mb-1">Destination</label>
+                    <input type="text" id="routeDest" placeholder="End location" class="w-full bg-gray-700 rounded p-2 text-white">
+                </div>
+                <div>
+                    <label class="text-sm text-gray-400 block mb-1">&nbsp;</label>
+                    <button onclick="calculateRoute()" class="w-full bg-blue-600 hover:bg-blue-700 rounded p-2 text-white font-semibold">Calculate Route</button>
+                </div>
+            </div>
+            <div id="routeResult" class="bg-gray-700 rounded p-4">
+                <div class="text-gray-400">Enter locations to calculate optimal route</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let trafficChart;
+
+        async function updateDashboard() {
+            try {
+                const gatewayRes = await fetch('http://localhost:3000/api/status');
+                const gatewayData = await gatewayRes.json();
+                document.getElementById('gatewayStatus').textContent = 'Online';
+                document.getElementById('gatewayStatus').className = 'text-green-400';
+
+                const trafficRes = await fetch('http://localhost:3001/api/traffic/flow');
+                const trafficData = await trafficRes.json();
+                
+                document.getElementById('trafficStatus').textContent = 'Online';
+                document.getElementById('trafficStatus').className = 'text-green-400';
+                document.getElementById('sensorCount').textContent = trafficData.activeSensors;
+                document.getElementById('intersectionCount').textContent = trafficData.intersections;
+                document.getElementById('averageSpeed').textContent = trafficData.averageSpeed + ' km/h';
+                document.getElementById('congestionLevel').textContent = trafficData.congestionLevel;
+                document.getElementById('lastUpdate').textContent = new Date(trafficData.lastUpdate).toLocaleTimeString();
+
+                updateChart(trafficData);
+            } catch (error) {
+                document.getElementById('gatewayStatus').textContent = 'Offline';
+                document.getElementById('gatewayStatus').className = 'text-red-400';
+                document.getElementById('trafficStatus').textContent = 'Offline';
+                document.getElementById('trafficStatus').className = 'text-red-400';
+            }
+        }
+
+        function updateChart(data) {
+            const ctx = document.getElementById('trafficChart').getContext('2d');
+            
+            if (!trafficChart) {
+                trafficChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: Array(10).fill(''),
+                        datasets: [{
+                            label: 'Vehicle Count',
+                            data: Array(10).fill(0),
+                            borderColor: '#3B82F6',
+                            tension: 0.4
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+
+            trafficChart.data.datasets[0].data.shift();
+            trafficChart.data.datasets[0].data.push(Math.floor(Math.random() * 200) + 100);
+            trafficChart.update();
+        }
+
+        async function loadTrafficLights() {
+            try {
+                const response = await fetch('http://localhost:3001/api/traffic/lights');
+                const data = await response.json();
+                
+                const container = document.getElementById('trafficLightsContainer');
+                container.innerHTML = '';
+                
+                data.lights.forEach(light => {
+                    const statusColor = {
+                        green: 'bg-green-500',
+                        yellow: 'bg-yellow-500',
+                        red: 'bg-red-500',
+                        flashing: 'bg-orange-500 animate-pulse'
+                    };
+                    
+                    const card = document.createElement('div');
+                    card.className = 'bg-gray-700 rounded-lg p-4';
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center mb-3">
+                            <div>
+                                <div class="font-bold">${light.id}</div>
+                                <div class="text-sm text-gray-400">${light.location}</div>
+                            </div>
+                            <div class="w-8 h-8 rounded-full ${statusColor[light.status]}"></div>
+                        </div>
+                        <div class="text-sm mb-3">Status: <span class="font-semibold capitalize">${light.status}</span> | Timer: ${light.timer}s</div>
+                        <div class="flex gap-2">
+                            <button onclick="setLightStatus('${light.id}', 'green')" class="px-3 py-1 bg-green-600 hover:bg-green-700 rounded text-sm">Green</button>
+                            <button onclick="setLightStatus('${light.id}', 'yellow')" class="px-3 py-1 bg-yellow-600 hover:bg-yellow-700 rounded text-sm">Yellow</button>
+                            <button onclick="setLightStatus('${light.id}', 'red')" class="px-3 py-1 bg-red-600 hover:bg-red-700 rounded text-sm">Red</button>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            } catch (error) {
+                document.getElementById('trafficLightsContainer').innerHTML = '<div class="text-red-400">Failed to load traffic lights</div>';
+            }
+        }
+
+        async function setLightStatus(lightId, status) {
+            try {
+                await fetch(`http://localhost:3001/api/traffic/lights/${lightId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status, timer: 30, override: true })
+                });
+                loadTrafficLights();
+            } catch (error) {
+                alert('Failed to control traffic light');
+            }
+        }
+
+        async function loadIncidents() {
+            try {
+                const response = await fetch('http://localhost:3001/api/traffic/incidents');
+                const data = await response.json();
+                
+                const container = document.getElementById('incidentsContainer');
+                container.innerHTML = '';
+                
+                const severityColors = {
+                    low: 'border-l-4 border-blue-500',
+                    medium: 'border-l-4 border-yellow-500',
+                    high: 'border-l-4 border-orange-500',
+                    critical: 'border-l-4 border-red-500'
+                };
+                
+                const typeIcons = { accident: '🚗💥', congestion: '🚦🚗🚗🚗', road_closure: '🚧', construction: '👷‍♂️' };
+                
+                data.incidents.forEach(incident => {
+                    const card = document.createElement('div');
+                    card.className = `bg-gray-700 rounded-lg p-4 mb-3 ${severityColors[incident.severity] || severityColors.medium}`;
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <div class="font-bold">${typeIcons[incident.type] || '⚠️'} ${incident.type.replace('_', ' ').toUpperCase()}</div>
+                                <div class="text-sm text-gray-300 mt-1">${incident.location}</div>
+                            </div>
+                            <span class="px-2 py-1 rounded text-xs uppercase font-bold bg-gray-600">${incident.severity}</span>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            } catch (error) {
+                document.getElementById('incidentsContainer').innerHTML = '<div class="text-red-400">Failed to load incidents</div>';
+            }
+        }
+
+        async function loadTransit() {
+            try {
+                const response = await fetch('http://localhost:3001/api/traffic/transit');
+                const data = await response.json();
+                
+                const container = document.getElementById('transitContainer');
+                container.innerHTML = '';
+                
+                data.vehicles.forEach(vehicle => {
+                    const item = document.createElement('div');
+                    item.className = 'bg-gray-700 rounded p-3 mb-2';
+                    item.innerHTML = `<div class="flex justify-between"><span class="font-semibold">${vehicle.id} - ${vehicle.route}</span><span class="text-blue-400">${vehicle.eta} min</span></div>`;
+                    container.appendChild(item);
+                });
+            } catch (error) {
+                document.getElementById('transitContainer').innerHTML = '<div class="text-red-400">Failed to load transit data</div>';
+            }
+        }
+
+        async function loadParking() {
+            try {
+                const response = await fetch('http://localhost:3001/api/traffic/parking');
+                const data = await response.json();
+                
+                const container = document.getElementById('parkingContainer');
+                container.innerHTML = `<div class="text-sm text-gray-400 mb-3">Total: ${data.totalCapacity} spots | Occupied: ${data.totalOccupied}</div>`;
+                
+                data.lots.forEach(lot => {
+                    const percentage = Math.round((lot.occupied / lot.capacity) * 100);
+                    const item = document.createElement('div');
+                    item.className = 'bg-gray-700 rounded p-3 mb-2';
+                    item.innerHTML = `<div class="flex justify-between mb-2"><span class="font-semibold">${lot.name}</span><span>${lot.available} available</span></div>`;
+                    container.appendChild(item);
+                });
+            } catch (error) {
+                document.getElementById('parkingContainer').innerHTML = '<div class="text-red-400">Failed to load parking data</div>';
+            }
+        }
+
+        async function calculateRoute() {
+            const origin = document.getElementById('routeOrigin').value;
+            const destination = document.getElementById('routeDest').value;
+            
+            if (!origin || !destination) {
+                document.getElementById('routeResult').innerHTML = '<div class="text-yellow-400">Please enter both origin and destination</div>';
+                return;
+            }
+            
+            document.getElementById('routeResult').innerHTML = '<div class="text-blue-400">Calculating optimal route...</div>';
+            
+            try {
+                const response = await fetch('http://localhost:3001/api/traffic/route', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ origin, destination })
+                });
+                
+                const data = await response.json();
+                
+                document.getElementById('routeResult').innerHTML = `
+                    <div class="mb-3">
+                        <div class="font-semibold">${data.origin} → ${data.destination}</div>
+                        <div class="text-sm text-gray-400 mt-1">Distance: ${data.distance} km | Estimated: ${data.estimatedTime} min</div>
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('routeResult').innerHTML = '<div class="text-red-400">Failed to calculate route</div>';
+            }
+        }
+
+        updateDashboard();
+        loadTrafficLights();
+        loadIncidents();
+        loadTransit();
+        loadParking();
+
+        setInterval(updateDashboard, 3000);
+        setInterval(loadTrafficLights, 5000);
+        setInterval(loadIncidents, 10000);
+    </script>
+</body>
+</html>

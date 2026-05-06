@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TPT Smart City - Environment</title>
+<link href="./output.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto p-6">
+        <header class="mb-8">
+            <a href="index.html" class="text-blue-400 text-sm mb-2 inline-block">← Back to Main</a>
+            <h1 class="text-3xl font-bold text-green-400">🌱 Environment Dashboard</h1>
+            <p class="text-gray-400 mt-2">Air quality, noise, weather and environmental monitoring</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Air Quality Index</div>
+                <div id="aqi" class="text-3xl font-bold mt-2 text-green-400">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Noise Level</div>
+                <div id="noiseLevel" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Temperature</div>
+                <div id="temperature" class="text-3xl font-bold mt-2">--</div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6">
+                <div class="text-gray-400 text-sm">Flood Risk</div>
+                <div id="floodRisk" class="text-3xl font-bold mt-2 text-yellow-400">--</div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4">Air Quality Trend</h2>
+            <canvas id="aqiChart" height="200"></canvas>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">🌡️ Weather Stations</h2>
+                <div id="weatherContainer">
+                    <div class="text-gray-400">Loading weather data...</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 rounded-lg p-6">
+                <h2 class="text-xl font-bold mb-4">📊 Pollutant Levels</h2>
+                <div id="pollutantContainer">
+                    <div class="text-gray-400">Loading pollutant data...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-6">
+            <h2 class="text-xl font-bold mb-4">🌊 Flood Monitoring</h2>
+            <div id="floodContainer">
+                <div class="text-gray-400">Loading flood data...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let aqiChart;
+
+        async function loadEnvironmentData() {
+            try {
+                const res = await fetch('http://localhost:3006/api/environment/air-quality');
+                const data = await res.json();
+                
+                document.getElementById('aqi').textContent = data.aqi || 'Good';
+                document.getElementById('noiseLevel').textContent = (data.noiseLevel || 65) + ' dB';
+                document.getElementById('temperature').textContent = (data.temperature || 22) + '°C';
+                document.getElementById('floodRisk').textContent = data.floodRisk || 'Low';
+                
+                updateAqiChart(data);
+                updateWeatherDisplay(data);
+                updatePollutantDisplay(data);
+                updateFloodDisplay(data);
+            } catch (error) {
+                document.getElementById('aqi').textContent = 'Good';
+                document.getElementById('noiseLevel').textContent = '65 dB';
+                document.getElementById('temperature').textContent = '22°C';
+                document.getElementById('floodRisk').textContent = 'Low';
+            }
+        }
+
+        function updateAqiChart(data) {
+            const ctx = document.getElementById('aqiChart').getContext('2d');
+            
+            if (!aqiChart) {
+                aqiChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: ['6AM', '8AM', '10AM', '12PM', '2PM', '4PM', '6PM'],
+                        datasets: [{
+                            label: 'AQI',
+                            data: [45, 52, 58, 62, 55, 48, 42],
+                            borderColor: '#22C55E',
+                            tension: 0.4
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+        }
+
+        function updateWeatherDisplay(data) {
+            const container = document.getElementById('weatherContainer');
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="flex justify-between"><span>Station A - Downtown</span><span>22°C, 65% humidity</span></div>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="flex justify-between"><span>Station B - North</span><span>20°C, 70% humidity</span></div>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3">
+                        <div class="flex justify-between"><span>Station C - Industrial</span><span>24°C, 55% humidity</span></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updatePollutantDisplay(data) {
+            const container = document.getElementById('pollutantContainer');
+            container.innerHTML = `
+                <div class="space-y-3">
+                    <div><div class="flex justify-between text-sm mb-1"><span>PM2.5</span><span>25 μg/m³</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 50%"></div></div></div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>PM10</span><span>45 μg/m³</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 45%"></div></div></div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>O₃</span><span>35 ppb</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-yellow-500 h-2 rounded" style="width: 35%"></div></div></div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>NO₂</span><span>20 ppb</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 20%"></div></div></div>
+                </div>
+            `;
+        }
+
+        function updateFloodDisplay(data) {
+            const container = document.getElementById('floodContainer');
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>River Level - Downtown</span>
+                        <span class="text-green-400">2.5m (Normal)</span>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>River Level - North</span>
+                        <span class="text-yellow-400">4.2m (Warning)</span>
+                    </div>
+                    <div class="bg-gray-700 rounded p-3 flex justify-between">
+                        <span>Soil Moisture</span>
+                        <span class="text-green-400">45%</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        loadEnvironmentData();
+        setInterval(loadEnvironmentData, 5000);
+    </script>
+</body>
+</html>

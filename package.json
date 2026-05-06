@@ -1,0 +1,42 @@
+{
+  "name": "tpt-smart-city",
+  "version": "0.1.0",
+  "description": "Enterprise Smart City Management Platform",
+  "private": false,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "services/*",
+    "digital-twin",
+    "simulation",
+    "energy-service",
+    "water-service",
+    "citizen-portal",
+    "shared"
+  ],
+  "dependencies": {
+    "pg": "^8.12.0"
+  },
+
+  "scripts": {
+    "dev": "npm run dev --workspaces",
+    "build": "npm run build --workspaces",
+    "start": "npm run start --workspaces",
+    "lint": "npm run lint --workspaces",
+    "db:init": "node database/init.js"
+  },
+
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tpt/smart-city.git"
+  },
+  "keywords": [
+    "smart-city",
+    "iot",
+    "traffic-management",
+    "energy-monitoring",
+    "urban-planning"
+  ],
+  "author": "TPT Smart City Team",
+  "license": "MIT"
+}
