@@ -1,214 +1,184 @@
 const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
+const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
-app.get('/api/water/status', async (req, res) => {
-  try {
-    const result = await query('SELECT NOW() as db_time');
-    res.json({
-      status: 'online',
-      service: 'Water Network Monitoring Service',
-      version: '0.1.0',
-      database: 'connected',
-      dbTime: result.rows[0].db_time,
-      timestamp: new Date().toISOString()
-    });
-  } catch (err) {
-    res.status(500).json({ status: 'error', message: 'Database connection failed' });
-  }
-});
+app.get('/api/water/status', asyncHandler(async (req, res) => {
+  const result = await query('SELECT NOW() as db_time');
+  res.success({
+    status: 'online',
+    service: 'Water Network Monitoring Service',
+    version: '0.1.0',
+    database: 'connected',
+    dbTime: result.rows[0].db_time,
+    timestamp: new Date().toISOString()
+  });
+}));
 
 // Water Network Monitoring - aggregate latest sensors
-app.get('/api/water/network', async (req, res) => {
-  try {
-    const sensorsResult = await query(`
-      SELECT id, name, location, pressure, flow_rate, quality_index, status, last_reading
-      FROM water_sensors 
-      ORDER BY name
-    `);
+app.get('/api/water/network', asyncHandler(async (req, res) => {
+  const sensorsResult = await query(`
+    SELECT id, name, location, pressure, flow_rate, quality_index, status, last_reading
+    FROM water_sensors 
+    ORDER BY name
+  `);
 
-    const latestReadings = await query(`
-      SELECT sensor_id, AVG(pressure) as avg_pressure, AVG(flow_rate) as avg_flow, AVG(quality_index) as avg_quality
-      FROM water_sensor_readings 
-      WHERE timestamp > NOW() - INTERVAL '1 hour'
-      GROUP BY sensor_id
-    `);
+  const latestReadings = await query(`
+    SELECT sensor_id, AVG(pressure) as avg_pressure, AVG(flow_rate) as avg_flow, AVG(quality_index) as avg_quality
+    FROM water_sensor_readings 
+    WHERE timestamp > NOW() - INTERVAL '1 hour'
+    GROUP BY sensor_id
+  `);
 
-    const sensors = sensorsResult.rows.map(row => {
-      const reading = latestReadings.rows.find(r => r.sensor_id === row.id);
-      return {
-        ...row,
-        pressure: reading ? reading.avg_pressure : row.pressure,
-        flow: row.flow_rate,
-        qualityIndex: reading ? reading.avg_quality : row.quality_index
-      };
-    });
+  const sensors = sensorsResult.rows.map(row => {
+    const reading = latestReadings.rows.find(r => r.sensor_id === row.id);
+    return {
+      ...row,
+      pressure: reading ? reading.avg_pressure : row.pressure,
+      flow: row.flow_rate,
+      qualityIndex: reading ? reading.avg_quality : row.quality_index
+    };
+  });
 
-    const totalConsumption = await query('SELECT SUM(flow_rate) * 3600 as today_consumption FROM water_sensor_readings WHERE DATE(timestamp) = CURRENT_DATE');
-    
-    res.json({
-      pressure: sensors.reduce((sum, s) => sum + (s.pressure || 0), 0) / sensors.length,
-      flowRate: sensors.reduce((sum, s) => sum + (s.flow_rate || 0), 0),
-      consumptionToday: parseFloat(totalConsumption.rows[0].today_consumption || 0),
-      leakDetected: sensors.some(s => (s.pressure || 0) < 2),
-      qualityIndex: sensors.reduce((sum, s) => sum + (s.quality_index || 0), 0) / sensors.length,
-      sensors,
-      lastUpdate: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Network query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const totalConsumption = await query('SELECT SUM(flow_rate) * 3600 as today_consumption FROM water_sensor_readings WHERE DATE(timestamp) = CURRENT_DATE');
+
+  res.success({
+    pressure: sensors.reduce((sum, s) => sum + (s.pressure || 0), 0) / sensors.length,
+    flowRate: sensors.reduce((sum, s) => sum + (s.flow_rate || 0), 0),
+    consumptionToday: parseFloat(totalConsumption.rows[0].today_consumption || 0),
+    leakDetected: sensors.some(s => (s.pressure || 0) < 2),
+    qualityIndex: sensors.reduce((sum, s) => sum + (s.quality_index || 0), 0) / sensors.length,
+    sensors,
+    lastUpdate: new Date().toISOString()
+  });
+}));
 
 // Outage Detection System
-app.get('/api/water/outages', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM water_outages 
-      WHERE status != 'resolved' 
-      ORDER BY reported_at DESC
-    `);
+app.get('/api/water/outages', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM water_outages 
+    WHERE status != 'resolved' 
+    ORDER BY reported_at DESC
+  `);
 
-    const activeOutages = result.rows.length;
+  const activeOutages = result.rows.length;
 
-    res.json({
-      activeOutages,
-      outages: result.rows.map(row => ({
-        ...row,
-        estimatedRepair: row.estimated_repair,
-        reported: row.reported_at
-      })),
-      updated: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Outages query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  res.success({
+    activeOutages,
+    outages: result.rows.map(row => ({
+      ...row,
+      estimatedRepair: row.estimated_repair,
+      reported: row.reported_at
+    })),
+    updated: new Date().toISOString()
+  });
+}));
 
 // Waste Collection Management
-app.get('/api/waste/collection', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM waste_routes 
-      ORDER BY scheduled_date
-    `);
+app.get('/api/waste/collection', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM waste_routes 
+    ORDER BY scheduled_date
+  `);
 
-    const scheduled = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'scheduled'");
-    const completed = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'completed'");
-    const inProgress = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'active'");
+  const scheduled = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'scheduled'");
+  const completed = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'completed'");
+  const inProgress = await query("SELECT COUNT(*) FROM waste_routes WHERE status = 'active'");
 
-    res.json({
-      scheduledToday: parseInt(scheduled.rows[0].count),
-      completed: parseInt(completed.rows[0].count),
-      inProgress: parseInt(inProgress.rows[0].count),
-      routes: result.rows.map(row => ({
-        ...row,
-        binsCollected: row.bins_collected,
-        nextZone: row.next_zone
-      })),
-      lastUpdate: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Waste query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  res.success({
+    scheduledToday: parseInt(scheduled.rows[0].count),
+    completed: parseInt(completed.rows[0].count),
+    inProgress: parseInt(inProgress.rows[0].count),
+    routes: result.rows.map(row => ({
+      ...row,
+      binsCollected: row.bins_collected,
+      nextZone: row.next_zone
+    })),
+    lastUpdate: new Date().toISOString()
+  });
+}));
 
 // Smart Street Lighting Control
-app.get('/api/lighting/status', async (req, res) => {
-  try {
-    const lightsResult = await query('SELECT * FROM street_lights');
-    const zoneStats = await query(`
-      SELECT zone, COUNT(*) as count, AVG(brightness) as avg_brightness, 
-      STRING_AGG(status, ', ') as statuses
-      FROM street_lights GROUP BY zone
-    `);
+app.get('/api/lighting/status', asyncHandler(async (req, res) => {
+  const lightsResult = await query('SELECT * FROM street_lights');
+  const zoneStats = await query(`
+    SELECT zone, COUNT(*) as count, AVG(brightness) as avg_brightness, 
+    STRING_AGG(status, ', ') as statuses
+    FROM street_lights GROUP BY zone
+  `);
 
-    const total = lightsResult.rows.length;
-    const online = lightsResult.rows.filter(l => l.status === 'on').length;
-    const powered = lightsResult.rows.filter(l => l.power_usage_w > 0).length;
+  const total = lightsResult.rows.length;
+  const online = lightsResult.rows.filter(l => l.status === 'on').length;
+  const powered = lightsResult.rows.filter(l => l.power_usage_w > 0).length;
 
-    res.json({
-      totalLights: total,
-      online,
-      powered,
-      dimLevel: Math.round(zoneStats.rows.reduce((sum, z) => sum + (z.avg_brightness || 0), 0) / zoneStats.rows.length),
-      zones: zoneStats.rows.map(row => ({
-        name: row.zone,
-        status: row.statuses,
-        brightness: Math.round(row.avg_brightness || 0)
-      })),
-      updated: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Lighting query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  res.success({
+    totalLights: total,
+    online,
+    powered,
+    dimLevel: Math.round(zoneStats.rows.reduce((sum, z) => sum + (z.avg_brightness || 0), 0) / zoneStats.rows.length),
+    zones: zoneStats.rows.map(row => ({
+      name: row.zone,
+      status: row.statuses,
+      brightness: Math.round(row.avg_brightness || 0)
+    })),
+    updated: new Date().toISOString()
+  });
+}));
 
 // Utility Billing Integration
-app.get('/api/billing/overview', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM utility_billing ORDER BY period_start DESC LIMIT 1');
-    
-    if (result.rows.length === 0) {
-      return res.json({
-        totalAccounts: 0,
-        pendingInvoices: 0,
-        monthlyRevenue: 0,
-        paymentRate: 0,
-        dueDate: null,
-        lastUpdate: new Date().toISOString()
-      });
-    }
+app.get('/api/billing/overview', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM utility_billing ORDER BY period_start DESC LIMIT 1');
 
-    const row = result.rows[0];
-    res.json({
-      totalAccounts: row.total_accounts,
-      pendingInvoices: row.pending_invoices,
-      monthlyRevenue: row.monthly_revenue,
-      paymentRate: row.payment_rate,
-      dueDate: row.due_date,
+  if (result.rows.length === 0) {
+    return res.success({
+      totalAccounts: 0,
+      pendingInvoices: 0,
+      monthlyRevenue: 0,
+      paymentRate: 0,
+      dueDate: null,
       lastUpdate: new Date().toISOString()
     });
-  } catch (err) {
-    console.error('Billing query error:', err);
-    res.status(500).json({ error: 'Database error' });
   }
-});
+
+  const row = result.rows[0];
+  res.success({
+    totalAccounts: row.total_accounts,
+    pendingInvoices: row.pending_invoices,
+    monthlyRevenue: row.monthly_revenue,
+    paymentRate: row.payment_rate,
+    dueDate: row.due_date,
+    lastUpdate: new Date().toISOString()
+  });
+}));
 
 // Asset Maintenance Scheduling
-app.get('/api/maintenance/schedule', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM maintenance_tasks 
-      WHERE status != 'completed' 
-      ORDER BY due ASC
-    `);
+app.get('/api/maintenance/schedule', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM maintenance_tasks 
+    WHERE status != 'completed' 
+    ORDER BY due ASC
+  `);
 
-    const overdue = await query("SELECT COUNT(*) FROM maintenance_tasks WHERE due < NOW() AND status != 'completed'");
-    const scheduled = result.rows.length;
+  const overdue = await query("SELECT COUNT(*) FROM maintenance_tasks WHERE due < NOW() AND status != 'completed'");
+  const scheduled = result.rows.length;
 
-    res.json({
-      scheduledTasks: scheduled,
-      overdue: parseInt(overdue.rows[0].count),
-      tasks: result.rows.map(row => ({
-        ...row,
-        due: row.due
-      })),
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Maintenance query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  res.success({
+    scheduledTasks: scheduled,
+    overdue: parseInt(overdue.rows[0].count),
+    tasks: result.rows.map(row => ({
+      ...row,
+      due: row.due
+    })),
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 async function seedDemoData() {
   try {
@@ -287,6 +257,13 @@ async function seedDemoData() {
   }
 }
 
+// ============================================
+// NOT FOUND & ERROR HANDLER
+// ============================================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 const PORT = process.env.PORT || 3003;
 
 app.listen(PORT, async () => {
@@ -295,4 +272,3 @@ app.listen(PORT, async () => {
   await seedDemoData();
   console.log(`✅ Phase 7 modules loaded with PostgreSQL`);
 });
-

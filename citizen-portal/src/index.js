@@ -1,164 +1,149 @@
 const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
+const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
-app.get('/api/citizen/status', async (req, res) => {
-  try {
-    const result = await query('SELECT NOW() as db_time');
-    res.json({
-      status: 'online',
-      service: 'Citizen Engagement Portal',
-      version: '0.1.0',
-      database: 'connected',
-      dbTime: result.rows[0].db_time,
-      timestamp: new Date().toISOString()
-    });
-  } catch (err) {
-    res.status(500).json({ status: 'error', message: 'Database connection failed' });
-  }
-});
+app.get('/api/citizen/status', asyncHandler(async (req, res) => {
+  const result = await query('SELECT NOW() as db_time');
+  res.success({
+    status: 'online',
+    service: 'Citizen Engagement Portal',
+    version: '0.1.0',
+    database: 'connected',
+    dbTime: result.rows[0].db_time,
+    timestamp: new Date().toISOString()
+  });
+}));
 
 // Service Request Ticketing System
-app.get('/api/citizen/requests', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM citizen_service_requests 
-      ORDER BY submitted DESC LIMIT 50
-    `);
-    
-    const openCount = await query("SELECT COUNT(*) as open FROM citizen_service_requests WHERE status != 'resolved'");
-    
-    res.json({
-      openRequests: parseInt(openCount.rows[0].open),
-      totalRequests: await query('SELECT COUNT(*) as total FROM citizen_service_requests'),
-      requests: result.rows,
-      lastUpdate: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Requests query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+app.get('/api/citizen/requests', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM citizen_service_requests 
+    ORDER BY submitted DESC LIMIT 50
+  `);
+
+  const openCount = await query("SELECT COUNT(*) as open FROM citizen_service_requests WHERE status != 'resolved'");
+
+  res.success({
+    openRequests: parseInt(openCount.rows[0].open),
+    totalRequests: await query('SELECT COUNT(*) as total FROM citizen_service_requests'),
+    requests: result.rows,
+    lastUpdate: new Date().toISOString()
+  });
+}));
+
+const createRequestSchema = Joi.object({
+  type: Joi.string().max(100).required(),
+  location: Joi.string().max(500).required(),
+  description: Joi.string().max(2000).optional().allow(null, ''),
+  contact: Joi.string().max(200).optional().allow(null, '')
 });
 
-app.post('/api/citizen/requests', async (req, res) => {
+app.post('/api/citizen/requests', validate('body', createRequestSchema), asyncHandler(async (req, res) => {
   const { type, location, description, contact } = req.body;
-  
+
   const id = `REQ-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
-  
-  try {
-    await query(`
-      INSERT INTO citizen_service_requests (id, type, location, description, contact, status, submitted, tracking_number) 
-      VALUES ($1, $2, $3, $4, $5, 'submitted', NOW(), $6)
-    `, [id, type, location, description, contact, Math.random().toString(36).substring(2, 10).toUpperCase()]);
-    
-    res.status(201).json({
-      success: true,
-      ticket: {
-        id,
-        type,
-        location,
-        description,
-        contact,
-        status: 'submitted',
-        submitted: new Date().toISOString(),
-        trackingNumber: Math.random().toString(36).substring(2, 10).toUpperCase()
-      },
-      message: 'Service request submitted successfully'
-    });
-  } catch (err) {
-    console.error('Request creation error:', err);
-    res.status(500).json({ error: 'Failed to create request' });
-  }
-});
+
+  await query(`
+    INSERT INTO citizen_service_requests (id, type, location, description, contact, status, submitted, tracking_number) 
+    VALUES ($1, $2, $3, $4, $5, 'submitted', NOW(), $6)
+  `, [id, type, location, description, contact, Math.random().toString(36).substring(2, 10).toUpperCase()]);
+
+  res.created({
+    ticket: {
+      id,
+      type,
+      location,
+      description,
+      contact,
+      status: 'submitted',
+      submitted: new Date().toISOString(),
+      trackingNumber: Math.random().toString(36).substring(2, 10).toUpperCase()
+    },
+    message: 'Service request submitted successfully'
+  });
+}));
 
 // Public Announcement System
-app.get('/api/citizen/announcements', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM citizen_announcements 
-      WHERE status = 'active' AND (expires IS NULL OR expires > NOW())
-      ORDER BY priority DESC, created_at DESC
-    `);
-    
-    const activeCount = result.rows.length;
-    
-    res.json({
-      active: activeCount,
-      announcements: result.rows,
-      updated: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Announcements query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+app.get('/api/citizen/announcements', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM citizen_announcements 
+    WHERE status = 'active' AND (expires IS NULL OR expires > NOW())
+    ORDER BY priority DESC, created_at DESC
+  `);
+
+  const activeCount = result.rows.length;
+
+  res.success({
+    active: activeCount,
+    announcements: result.rows,
+    updated: new Date().toISOString()
+  });
+}));
+
+const feedbackSchema = Joi.object({
+  category: Joi.string().max(100).required(),
+  rating: Joi.number().integer().min(1).max(5).required(),
+  comments: Joi.string().max(2000).optional().allow(null, '')
 });
 
 // Feedback Platform
-app.post('/api/citizen/feedback', async (req, res) => {
+app.post('/api/citizen/feedback', validate('body', feedbackSchema), asyncHandler(async (req, res) => {
   const { category, rating, comments } = req.body;
-  
+
   const id = `FB-${Date.now()}`;
-  
-  try {
-    await query(`
-      INSERT INTO citizen_feedback (id, category, rating, comments, submitted) 
-      VALUES ($1, $2, $3, $4, NOW())
-    `, [id, category, rating, comments]);
-    
-    res.status(201).json({
-      success: true,
-      feedbackId: id,
-      message: 'Thank you for your feedback'
-    });
-  } catch (err) {
-    console.error('Feedback creation error:', err);
-    res.status(500).json({ error: 'Failed to submit feedback' });
-  }
-});
+
+  await query(`
+    INSERT INTO citizen_feedback (id, category, rating, comments, submitted) 
+    VALUES ($1, $2, $3, $4, NOW())
+  `, [id, category, rating, comments]);
+
+  res.created({
+    feedbackId: id,
+    message: 'Thank you for your feedback'
+  });
+}));
 
 // Real-time Status Updates
-app.get('/api/citizen/status-updates', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM citizen_status_updates 
-      ORDER BY time DESC LIMIT 10
-    `);
-    
-    res.json({
-      updates: result.rows,
-      lastUpdate: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Status updates query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+app.get('/api/citizen/status-updates', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM citizen_status_updates 
+    ORDER BY time DESC LIMIT 10
+  `);
+
+  res.success({
+    updates: result.rows,
+    lastUpdate: new Date().toISOString()
+  });
+}));
+
+const subscriptionSchema = Joi.object({
+  deviceId: Joi.string().required(),
+  preferences: Joi.array().items(Joi.string()).optional()
 });
 
 // Push Notification Subscriptions
-app.post('/api/citizen/notifications/subscribe', async (req, res) => {
+app.post('/api/citizen/notifications/subscribe', validate('body', subscriptionSchema), asyncHandler(async (req, res) => {
   const { deviceId, preferences } = req.body;
-  
-  try {
-    await query(`
-      INSERT INTO citizen_notification_subscriptions (device_id, preferences, subscribed_at) 
-      VALUES ($1, $2::TEXT[], NOW())
-      ON CONFLICT (device_id) DO UPDATE SET preferences = $2::TEXT[], subscribed_at = NOW()
-    `, [deviceId, preferences]);
-    
-    res.json({
-      success: true,
-      subscribed: true,
-      message: 'Successfully subscribed to notifications'
-    });
-  } catch (err) {
-    console.error('Subscription error:', err);
-    res.status(500).json({ error: 'Failed to subscribe' });
-  }
-});
+
+  await query(`
+    INSERT INTO citizen_notification_subscriptions (device_id, preferences, subscribed_at) 
+    VALUES ($1, $2::TEXT[], NOW())
+    ON CONFLICT (device_id) DO UPDATE SET preferences = $2::TEXT[], subscribed_at = NOW()
+  `, [deviceId, preferences]);
+
+  res.success({
+    subscribed: true,
+    message: 'Successfully subscribed to notifications'
+  });
+}));
 
 async function seedDemoData() {
   try {
@@ -225,6 +210,13 @@ async function seedDemoData() {
   }
 }
 
+// ============================================
+// NOT FOUND & ERROR HANDLER
+// ============================================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 const PORT = process.env.PORT || 3004;
 
 app.listen(PORT, async () => {
@@ -233,4 +225,3 @@ app.listen(PORT, async () => {
   await seedDemoData();
   console.log('✅ Phase 8 modules loaded with PostgreSQL');
 });
-

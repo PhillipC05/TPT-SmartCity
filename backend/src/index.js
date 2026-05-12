@@ -7,6 +7,8 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { expressjwt: expressJwt } = require('express-jwt');
 const { query } = require('../shared/db');
+const { standardLimiter, strictLimiter } = require('../shared/middleware');
+const rateLimit = require('express-rate-limit');
 
 const app = express();
 const server = http.createServer(app);
@@ -29,6 +31,7 @@ app.use(helmet({
 }));
 app.use(cors());
 app.use(express.json());
+app.use(standardLimiter);
 
 const io = new Server(server, {
   cors: {
@@ -60,6 +63,7 @@ app.use(authenticate);
 app.use((err, req, res, next) => {
   if (err.name === 'UnauthorizedError') {
     return res.status(401).json({ 
+      success: false,
       error: 'Unauthorized',
       message: err.message,
       code: err.code
@@ -68,15 +72,23 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-// Auth Endpoints
-app.post('/api/auth/register', async (req, res) => {
+// Auth Endpoints — use strict rate limiter
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many authentication attempts — please try again later' }
+});
+
+app.post('/api/auth/register', authLimiter, async (req, res) => {
   try {
     const { email, password, name } = req.body;
 
     // Check if user already exists
     const existingUser = await query('SELECT id FROM users WHERE email = $1', [email]);
     if (existingUser.rows.length > 0) {
-      return res.status(400).json({ error: 'User already exists' });
+      return res.status(400).json({ success: false, error: 'User already exists' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -97,14 +109,14 @@ app.post('/api/auth/register', async (req, res) => {
       { expiresIn: '24h' }
     );
 
-    res.json({ token, user: { id: user.id, email, name, role: user.role } });
+    res.json({ success: true, data: { token, user: { id: user.id, email, name, role: user.role } } });
   } catch (error) {
     console.error('Registration error:', error);
-    res.status(500).json({ error: 'Registration failed' });
+    res.status(500).json({ success: false, error: 'Registration failed' });
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -116,7 +128,7 @@ app.post('/api/auth/login', async (req, res) => {
     const user = result.rows[0];
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ success: false, error: 'Invalid credentials' });
     }
 
     const token = jwt.sign(
@@ -125,10 +137,10 @@ app.post('/api/auth/login', async (req, res) => {
       { expiresIn: '24h' }
     );
 
-    res.json({ token, user: { id: user.id, email, name: user.name, role: user.role } });
+    res.json({ success: true, data: { token, user: { id: user.id, email, name: user.name, role: user.role } } });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ error: 'Login failed' });
+    res.status(500).json({ success: false, error: 'Login failed' });
   }
 });
 
@@ -136,7 +148,7 @@ app.post('/api/auth/login', async (req, res) => {
 function requireRole(roles) {
   return (req, res, next) => {
     if (!req.auth || !roles.includes(req.auth.role)) {
-      return res.status(403).json({ error: 'Insufficient permissions' });
+      return res.status(403).json({ success: false, error: 'Insufficient permissions' });
     }
     next();
   };
@@ -145,37 +157,46 @@ function requireRole(roles) {
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({
-    message: 'TPT Smart City Gateway API',
-    status: 'online',
-    version: '0.1.0',
-    docs: 'Visit http://localhost:8080 for frontend interface'
+    success: true,
+    data: {
+      message: 'TPT Smart City Gateway API',
+      status: 'online',
+      version: '0.1.0',
+      docs: 'Visit http://localhost:8080 for frontend interface'
+    }
   });
 });
 
 // Status endpoint
 app.get('/api/status', (req, res) => {
   res.json({
-    status: 'online',
-    service: 'TPT Smart City Gateway',
-    version: '0.1.0',
-    timestamp: new Date().toISOString(),
-    authenticated: req.auth ? true : false,
-    user: req.auth ? req.auth.email : null
+    success: true,
+    data: {
+      status: 'online',
+      service: 'TPT Smart City Gateway',
+      version: '0.1.0',
+      timestamp: new Date().toISOString(),
+      authenticated: req.auth ? true : false,
+      user: req.auth ? req.auth.email : null
+    }
   });
 });
 
 // Protected admin endpoint example
 app.get('/api/admin/dashboard', requireRole(['admin', 'operator']), (req, res) => {
   res.json({
-    message: 'Admin dashboard access granted',
-    user: req.auth
+    success: true,
+    data: {
+      message: 'Admin dashboard access granted',
+      user: req.auth
+    }
   });
 });
 
 // Socket.IO realtime connection
 io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
-  
+
   socket.on('disconnect', () => {
     console.log(`Client disconnected: ${socket.id}`);
   });

@@ -5,7 +5,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: tpt_smartcity
-      POSTGRES_PASSWORD: development_password_123
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-development_password_123}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:

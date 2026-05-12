@@ -3,10 +3,13 @@ const http = require('http');
 const socketIo = require('socket.io');
 const cors = require('cors');
 const { query } = require('../../shared/db');
+const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter } = require('../../shared/middleware');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
 const server = http.createServer(app);
 const io = socketIo(server, {
@@ -17,6 +20,19 @@ const io = socketIo(server, {
 });
 
 const PORT = process.env.PORT || 3008;
+
+// In-memory city state
+const cityState = {
+  buildings: new Map(),
+  roads: new Map(),
+  utilities: new Map(),
+  sensors: new Map(),
+  vehicles: new Map(),
+  incidents: new Map()
+};
+
+const stateHistory = [];
+const MAX_HISTORY_LENGTH = 10000;
 
 // Load state from database on startup
 async function loadCityState() {
@@ -61,12 +77,13 @@ async function recordStatePoint() {
         total_entities: Object.values(cityState).reduce((sum, map) => sum + map.size, 0)
       })
     };
-    
+
     await query(`
       INSERT INTO digital_twin_state_history (entity_type, entity_id, state, timestamp, event_type)
       VALUES ($1, 'global', $2, NOW(), 'snapshot')
     `, [snapshot.entity_type, snapshot.state]);
-    
+
+    stateHistory.push(snapshot);
     if (stateHistory.length > MAX_HISTORY_LENGTH) {
       stateHistory.shift();
     }
@@ -78,7 +95,7 @@ async function recordStatePoint() {
 // Socket.io Connection Handler
 io.on('connection', (socket) => {
   console.log(`Digital Twin client connected: ${socket.id}`);
-  
+
   // Send full initial state
   socket.emit('initial-state', {
     buildings: Object.fromEntries(cityState.buildings),
@@ -98,7 +115,7 @@ io.on('connection', (socket) => {
   // Historical playback request
   socket.on('get-historical-range', (range) => {
     const { startTime, endTime } = range;
-    const filtered = stateHistory.filter(s => 
+    const filtered = stateHistory.filter(s =>
       s.timestamp >= startTime && s.timestamp <= endTime
     );
     socket.emit('historical-data', filtered);
@@ -110,24 +127,20 @@ io.on('connection', (socket) => {
 });
 
 // API Endpoints
-app.get('/api/state', async (req, res) => {
-  try {
-    const buildingsRes = await query('SELECT id, name, type, state FROM digital_twin_buildings');
-    const sensorsRes = await query('SELECT * FROM digital_twin_sensor_sync ORDER BY last_sync DESC LIMIT 50');
-    
-    res.json({
-      buildings: buildingsRes.rows,
-      sensors: sensorsRes.rows,
-      timestamp: Date.now()
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'DB error' });
-  }
-});
+app.get('/api/state', asyncHandler(async (req, res) => {
+  const buildingsRes = await query('SELECT id, name, type, state FROM digital_twin_buildings');
+  const sensorsRes = await query('SELECT * FROM digital_twin_sensor_sync ORDER BY last_sync DESC LIMIT 50');
 
-app.post('/api/update/:entityType/:entityId', async (req, res) => {
+  res.success({
+    buildings: buildingsRes.rows,
+    sensors: sensorsRes.rows,
+    timestamp: Date.now()
+  });
+}));
+
+app.post('/api/update/:entityType/:entityId', asyncHandler(async (req, res) => {
   const { entityType, entityId } = req.params;
-  
+
   if (cityState[entityType]) {
     const newState = {
       ...req.body,
@@ -145,12 +158,12 @@ app.post('/api/update/:entityType/:entityId', async (req, res) => {
       console.error('DB update error:', err);
     }
   }
-  
-  res.json({ success: true });
-});
+
+  res.success({ updated: true });
+}));
 
 app.get('/api/history', (req, res) => {
-  res.json({
+  res.success({
     count: stateHistory.length,
     earliest: stateHistory[0]?.timestamp,
     latest: stateHistory[stateHistory.length - 1]?.timestamp
@@ -172,7 +185,7 @@ async function seedDemoData() {
       `);
       console.log('✅ Seeded digital twin buildings');
     }
-    
+
     const infraCount = await query('SELECT COUNT(*) FROM digital_twin_infrastructure');
     if (parseInt(infraCount.rows[0].count) === 0) {
       await query(`
@@ -182,7 +195,7 @@ async function seedDemoData() {
       `);
       console.log('✅ Seeded digital twin infrastructure');
     }
-    
+
     const sensorCount = await query('SELECT COUNT(*) FROM digital_twin_sensor_sync');
     if (parseInt(sensorCount.rows[0].count) === 0) {
       await query(`
@@ -196,6 +209,13 @@ async function seedDemoData() {
     console.error('Seed error:', err);
   }
 }
+
+// ============================================
+// NOT FOUND & ERROR HANDLER
+// ============================================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 server.listen(PORT, async () => {
   console.log(`✅ Digital Twin Service running on port ${PORT}`);

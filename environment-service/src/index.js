@@ -1,14 +1,24 @@
 const express = require('express');
 const cors = require('cors');
+const pino = require('pino');
+const expressPino = require('express-pino-logger');
 const { query } = require('../../shared/db');
+const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+
+const logger = pino({ level: process.env.LOG_LEVEL || 'info', name: 'environment-service' });
+const expressLogger = expressPino({ logger });
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(expressLogger);
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
 // Environment Service Status
 app.get('/api/environment/status', (req, res) => {
-  res.json({
+  res.success({
     status: 'online',
     service: 'Environment Monitoring Service',
     version: '0.1.0',
@@ -17,252 +27,222 @@ app.get('/api/environment/status', (req, res) => {
 });
 
 // ✅ AIR QUALITY SENSOR NETWORK
-app.get('/api/environment/air-quality', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM air_quality_sensors ORDER BY name');
-    
-    const sensors = result.rows.map(row => ({
-      id: row.id,
-      location: row.location,
-      pm25: parseFloat(row.pm25),
-      pm10: parseFloat(row.pm10),
-      o3: parseFloat(row.o3),
-      no2: parseFloat(row.no2),
-      so2: parseFloat(row.so2),
-      co: parseFloat(row.co),
-      aqi: row.aqi,
-      status: row.aqi <= 50 ? 'good' : row.aqi <= 100 ? 'moderate' : 'unhealthy-sensitive',
-      lastRead: row.last_reading || new Date().toISOString()
-    }));
+app.get('/api/environment/air-quality', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM air_quality_sensors ORDER BY name');
 
-    const totalResult = await query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = \'active\') as active FROM air_quality_sensors');
-    const avgAqi = await query('SELECT AVG(aqi) as avg FROM air_quality_sensors WHERE status = \'active\'');
+  const sensors = result.rows.map(row => ({
+    id: row.id,
+    location: row.location,
+    pm25: parseFloat(row.pm25),
+    pm10: parseFloat(row.pm10),
+    o3: parseFloat(row.o3),
+    no2: parseFloat(row.no2),
+    so2: parseFloat(row.so2),
+    co: parseFloat(row.co),
+    aqi: row.aqi,
+    status: row.aqi <= 50 ? 'good' : row.aqi <= 100 ? 'moderate' : 'unhealthy-sensitive',
+    lastRead: row.last_reading || new Date().toISOString()
+  }));
 
-    const totalSensors = parseInt(totalResult.rows[0].total) || 0;
-    const activeSensors = parseInt(totalResult.rows[0].active) || 0;
-    const averageAqi = Math.round(parseFloat(avgAqi.rows[0]?.avg) || 0);
-    const cityWideStatus = averageAqi <= 50 ? 'good' : averageAqi <= 100 ? 'moderate' : 'unhealthy-sensitive';
+  const totalResult = await query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = \'active\') as active FROM air_quality_sensors');
+  const avgAqi = await query('SELECT AVG(aqi) as avg FROM air_quality_sensors WHERE status = \'active\'');
 
-    res.json({
-      totalSensors,
-      activeSensors,
-      averageAqi,
-      cityWideStatus,
-      readings: sensors,
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Air quality query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const totalSensors = parseInt(totalResult.rows[0].total) || 0;
+  const activeSensors = parseInt(totalResult.rows[0].active) || 0;
+  const averageAqi = Math.round(parseFloat(avgAqi.rows[0]?.avg) || 0);
+  const cityWideStatus = averageAqi <= 50 ? 'good' : averageAqi <= 100 ? 'moderate' : 'unhealthy-sensitive';
+
+  res.success({
+    totalSensors,
+    activeSensors,
+    averageAqi,
+    cityWideStatus,
+    readings: sensors,
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 // ✅ NOISE POLLUTION MONITORING
-app.get('/api/environment/noise', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM noise_sensors ORDER BY name');
-    
-    const noiseSensors = result.rows.map(row => ({
-      id: row.id,
-      location: row.location,
-      currentDb: parseFloat(row.current_db),
-      maxDb: parseFloat(row.max_db),
-      minDb: parseFloat(row.min_db),
-      status: row.current_db <= 55 ? 'normal' : row.current_db <= 75 ? 'elevated' : 'excessive',
-      lastRead: row.last_reading || new Date().toISOString()
-    }));
+app.get('/api/environment/noise', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM noise_sensors ORDER BY name');
 
-    const totalResult = await query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = \'active\') as active FROM noise_sensors');
-    const avgNoise = await query('SELECT AVG(current_db) as avg FROM noise_sensors WHERE status = \'active\'');
-    const violationsResult = await query("SELECT COUNT(*) as count FROM noise_sensors WHERE current_db > 65");
+  const noiseSensors = result.rows.map(row => ({
+    id: row.id,
+    location: row.location,
+    currentDb: parseFloat(row.current_db),
+    maxDb: parseFloat(row.max_db),
+    minDb: parseFloat(row.min_db),
+    status: row.current_db <= 55 ? 'normal' : row.current_db <= 75 ? 'elevated' : 'excessive',
+    lastRead: row.last_reading || new Date().toISOString()
+  }));
 
-    const totalSensors = parseInt(totalResult.rows[0].total) || 87;
-    const activeSensors = parseInt(totalResult.rows[0].active) || 84;
-    const averageNoiseLevel = Math.round(parseFloat(avgNoise.rows[0]?.avg) || 54);
-    const violationCount = parseInt(violationsResult.rows[0].count) || 7;
+  const totalResult = await query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = \'active\') as active FROM noise_sensors');
+  const avgNoise = await query('SELECT AVG(current_db) as avg FROM noise_sensors WHERE status = \'active\'');
+  const violationsResult = await query("SELECT COUNT(*) as count FROM noise_sensors WHERE current_db > 65");
 
-    res.json({
-      totalSensors,
-      activeSensors,
-      averageNoiseLevel,
-      violationCount,
-      readings: noiseSensors,
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Noise query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const totalSensors = parseInt(totalResult.rows[0].total) || 87;
+  const activeSensors = parseInt(totalResult.rows[0].active) || 84;
+  const averageNoiseLevel = Math.round(parseFloat(avgNoise.rows[0]?.avg) || 54);
+  const violationCount = parseInt(violationsResult.rows[0].count) || 7;
+
+  res.success({
+    totalSensors,
+    activeSensors,
+    averageNoiseLevel,
+    violationCount,
+    readings: noiseSensors,
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 // ✅ WEATHER STATION INTEGRATION
-app.get('/api/environment/weather', async (req, res) => {
-  try {
-    const result = await query("SELECT * FROM weather_stations WHERE status = 'active' ORDER BY name LIMIT 1");
-    const station = result.rows[0];
+app.get('/api/environment/weather', asyncHandler(async (req, res) => {
+  const result = await query("SELECT * FROM weather_stations WHERE status = 'active' ORDER BY name LIMIT 1");
+  const station = result.rows[0];
 
-    if (!station) {
-      return res.status(404).json({ error: 'No weather station data available' });
-    }
-
-    const forecastResult = await query(
-      'SELECT * FROM weather_forecast WHERE station_id = $1 ORDER BY forecast_date ASC LIMIT 5',
-      [station.id]
-    );
-
-    const forecast = forecastResult.rows.map(f => ({
-      day: new Date(f.forecast_date).toLocaleDateString('en-US', { weekday: 'long' }),
-      high: parseFloat(f.high_temp),
-      low: parseFloat(f.low_temp),
-      condition: f.condition,
-      rainChance: f.rain_chance
-    }));
-
-    // If no forecast in DB, provide default
-    const defaultForecast = forecast.length > 0 ? forecast : [
-      { day: 'Today', high: 21, low: 14, condition: 'Partly Cloudy', rainChance: 10 },
-      { day: 'Tomorrow', high: 23, low: 15, condition: 'Sunny', rainChance: 5 },
-      { day: 'Wednesday', high: 19, low: 12, condition: 'Rain', rainChance: 85 },
-      { day: 'Thursday', high: 17, low: 11, condition: 'Showers', rainChance: 60 },
-      { day: 'Friday', high: 20, low: 13, condition: 'Cloudy', rainChance: 20 }
-    ];
-
-    res.json({
-      station: station.name,
-      temperature: parseFloat(station.temperature),
-      feelsLike: parseFloat(station.feels_like),
-      humidity: parseFloat(station.humidity),
-      pressure: parseFloat(station.pressure),
-      windSpeed: parseFloat(station.wind_speed),
-      windDirection: station.wind_direction,
-      precipitation: parseFloat(station.precipitation),
-      cloudCover: station.cloud_cover,
-      uvIndex: station.uv_index,
-      visibility: parseFloat(station.visibility),
-      sunrise: '06:42',
-      sunset: '17:38',
-      forecast: defaultForecast,
-      lastUpdate: station.last_update || new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Weather query error:', err);
-    res.status(500).json({ error: 'Database error' });
+  if (!station) {
+    return res.error('No weather station data available', 404);
   }
-});
+
+  const forecastResult = await query(
+    'SELECT * FROM weather_forecast WHERE station_id = $1 ORDER BY forecast_date ASC LIMIT 5',
+    [station.id]
+  );
+
+  const forecast = forecastResult.rows.map(f => ({
+    day: new Date(f.forecast_date).toLocaleDateString('en-US', { weekday: 'long' }),
+    high: parseFloat(f.high_temp),
+    low: parseFloat(f.low_temp),
+    condition: f.condition,
+    rainChance: f.rain_chance
+  }));
+
+  // If no forecast in DB, provide default
+  const defaultForecast = forecast.length > 0 ? forecast : [
+    { day: 'Today', high: 21, low: 14, condition: 'Partly Cloudy', rainChance: 10 },
+    { day: 'Tomorrow', high: 23, low: 15, condition: 'Sunny', rainChance: 5 },
+    { day: 'Wednesday', high: 19, low: 12, condition: 'Rain', rainChance: 85 },
+    { day: 'Thursday', high: 17, low: 11, condition: 'Showers', rainChance: 60 },
+    { day: 'Friday', high: 20, low: 13, condition: 'Cloudy', rainChance: 20 }
+  ];
+
+  res.success({
+    station: station.name,
+    temperature: parseFloat(station.temperature),
+    feelsLike: parseFloat(station.feels_like),
+    humidity: parseFloat(station.humidity),
+    pressure: parseFloat(station.pressure),
+    windSpeed: parseFloat(station.wind_speed),
+    windDirection: station.wind_direction,
+    precipitation: parseFloat(station.precipitation),
+    cloudCover: station.cloud_cover,
+    uvIndex: station.uv_index,
+    visibility: parseFloat(station.visibility),
+    sunrise: '06:42',
+    sunset: '17:38',
+    forecast: defaultForecast,
+    lastUpdate: station.last_update || new Date().toISOString()
+  });
+}));
 
 // ✅ FLOOD HAZARD MONITORING
-app.get('/api/environment/flood', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM flood_monitoring ORDER BY name');
-    
-    const waterLevels = result.rows.map(row => ({
-      id: row.id,
-      location: row.location,
-      level: parseFloat(row.water_level),
-      warningLevel: parseFloat(row.warning_level),
-      criticalLevel: parseFloat(row.critical_level),
-      status: row.status,
-      trend: row.trend,
-      lastRead: row.last_reading || new Date().toISOString()
-    }));
+app.get('/api/environment/flood', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM flood_monitoring ORDER BY name');
 
-    const totalResult = await query('SELECT COUNT(*) as total FROM flood_monitoring');
-    const alertResult = await query("SELECT COUNT(*) as count FROM flood_monitoring WHERE status != 'safe'");
-    const highRiskResult = await query("SELECT COUNT(*) as count FROM flood_monitoring WHERE water_level > warning_level * 0.7");
+  const waterLevels = result.rows.map(row => ({
+    id: row.id,
+    location: row.location,
+    level: parseFloat(row.water_level),
+    warningLevel: parseFloat(row.warning_level),
+    criticalLevel: parseFloat(row.critical_level),
+    status: row.status,
+    trend: row.trend,
+    lastRead: row.last_reading || new Date().toISOString()
+  }));
 
-    const monitoringPoints = parseInt(totalResult.rows[0].total) || 32;
-    const activeAlerts = parseInt(alertResult.rows[0].count) || 0;
-    const forecastRisk = highRiskResult.rows[0].count > 0 ? 'medium' : 'low';
+  const totalResult = await query('SELECT COUNT(*) as total FROM flood_monitoring');
+  const alertResult = await query("SELECT COUNT(*) as count FROM flood_monitoring WHERE status != 'safe'");
+  const highRiskResult = await query("SELECT COUNT(*) as count FROM flood_monitoring WHERE water_level > warning_level * 0.7");
 
-    res.json({
-      monitoringPoints,
-      activeAlerts,
-      floodRisk: 'low',
-      rainfallLast24h: 2.4,
-      forecastRisk,
-      levels: waterLevels,
-      advisory: 'Heavy rainfall expected Wednesday - monitor water levels',
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Flood query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const monitoringPoints = parseInt(totalResult.rows[0].total) || 32;
+  const activeAlerts = parseInt(alertResult.rows[0].count) || 0;
+  const forecastRisk = highRiskResult.rows[0].count > 0 ? 'medium' : 'low';
+
+  res.success({
+    monitoringPoints,
+    activeAlerts,
+    floodRisk: 'low',
+    rainfallLast24h: 2.4,
+    forecastRisk,
+    levels: waterLevels,
+    advisory: 'Heavy rainfall expected Wednesday - monitor water levels',
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 // ✅ ENVIRONMENTAL REPORTING
-app.get('/api/environment/reports/daily', async (req, res) => {
-  try {
-    const result = await query(
-      'SELECT * FROM environmental_reports ORDER BY report_date DESC LIMIT 1'
-    );
+app.get('/api/environment/reports/daily', asyncHandler(async (req, res) => {
+  const result = await query(
+    'SELECT * FROM environmental_reports ORDER BY report_date DESC LIMIT 1'
+  );
 
-    if (result.rows.length > 0) {
-      const report = result.rows[0];
-      res.json({
-        reportDate: report.report_date,
-        airQuality: report.air_quality || { averageAqi: 57, maxAqi: 121, goodHours: 16, moderateHours: 7, unhealthyHours: 1 },
-        noise: report.noise || { averageLevel: 52, violations: 4, quietZonesCompliance: 92 },
-        weather: report.weather || { avgTemperature: 17.4, totalRainfall: 2.4, maxWind: 21 },
-        environmentalScore: report.environmental_score,
-        trend: report.trend,
-        recommendations: report.recommendations || [
-          'Industrial emission controls operating within limits',
-          'Tree planting progress on track for air quality improvement',
-          'Night noise monitoring increased in entertainment district',
-          'Flood defense maintenance scheduled for next week'
-        ],
-        generatedAt: report.generated_at || new Date().toISOString()
-      });
-    } else {
-      res.json({
-        reportDate: new Date().toISOString().split('T')[0],
-        airQuality: { averageAqi: 57, maxAqi: 121, goodHours: 16, moderateHours: 7, unhealthyHours: 1 },
-        noise: { averageLevel: 52, violations: 4, quietZonesCompliance: 92 },
-        weather: { avgTemperature: 17.4, totalRainfall: 2.4, maxWind: 21 },
-        environmentalScore: 76,
-        trend: 'improving',
-        recommendations: [
-          'Industrial emission controls operating within limits',
-          'Tree planting progress on track for air quality improvement',
-          'Night noise monitoring increased in entertainment district',
-          'Flood defense maintenance scheduled for next week'
-        ],
-        generatedAt: new Date().toISOString()
-      });
-    }
-  } catch (err) {
-    console.error('Reports query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// ✅ ENVIRONMENTAL ALERTS
-app.get('/api/environment/alerts', async (req, res) => {
-  try {
-    const result = await query(
-      "SELECT * FROM environmental_alerts WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY created_at DESC"
-    );
-    
-    const alerts = result.rows.map(row => ({
-      id: row.id,
-      type: row.alert_type,
-      severity: row.severity,
-      location: row.location,
-      message: row.message,
-      expires: row.expires_at ? new Date(row.expires_at).toISOString() : undefined
-    }));
-
-    res.json({
-      activeAlerts: alerts.length,
-      alerts,
+  if (result.rows.length > 0) {
+    const report = result.rows[0];
+    res.success({
+      reportDate: report.report_date,
+      airQuality: report.air_quality || { averageAqi: 57, maxAqi: 121, goodHours: 16, moderateHours: 7, unhealthyHours: 1 },
+      noise: report.noise || { averageLevel: 52, violations: 4, quietZonesCompliance: 92 },
+      weather: report.weather || { avgTemperature: 17.4, totalRainfall: 2.4, maxWind: 21 },
+      environmentalScore: report.environmental_score,
+      trend: report.trend,
+      recommendations: report.recommendations || [
+        'Industrial emission controls operating within limits',
+        'Tree planting progress on track for air quality improvement',
+        'Night noise monitoring increased in entertainment district',
+        'Flood defense maintenance scheduled for next week'
+      ],
+      generatedAt: report.generated_at || new Date().toISOString()
+    });
+  } else {
+    res.success({
+      reportDate: new Date().toISOString().split('T')[0],
+      airQuality: { averageAqi: 57, maxAqi: 121, goodHours: 16, moderateHours: 7, unhealthyHours: 1 },
+      noise: { averageLevel: 52, violations: 4, quietZonesCompliance: 92 },
+      weather: { avgTemperature: 17.4, totalRainfall: 2.4, maxWind: 21 },
+      environmentalScore: 76,
+      trend: 'improving',
+      recommendations: [
+        'Industrial emission controls operating within limits',
+        'Tree planting progress on track for air quality improvement',
+        'Night noise monitoring increased in entertainment district',
+        'Flood defense maintenance scheduled for next week'
+      ],
       generatedAt: new Date().toISOString()
     });
-  } catch (err) {
-    console.error('Alerts query error:', err);
-    res.status(500).json({ error: 'Database error' });
   }
-});
+}));
+
+// ✅ ENVIRONMENTAL ALERTS
+app.get('/api/environment/alerts', asyncHandler(async (req, res) => {
+  const result = await query(
+    "SELECT * FROM environmental_alerts WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY created_at DESC"
+  );
+
+  const alerts = result.rows.map(row => ({
+    id: row.id,
+    type: row.alert_type,
+    severity: row.severity,
+    location: row.location,
+    message: row.message,
+    expires: row.expires_at ? new Date(row.expires_at).toISOString() : undefined
+  }));
+
+  res.success({
+    activeAlerts: alerts.length,
+    alerts,
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 // ✅ AUTO-SEEDING FUNCTION
 async function seedDemoData() {
@@ -377,6 +357,13 @@ async function seedDemoData() {
     console.error('Environment seed error:', err);
   }
 }
+
+// ============================================
+// NOT FOUND & ERROR HANDLER
+// ============================================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 3005;
 

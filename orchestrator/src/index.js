@@ -3,10 +3,13 @@ const cors = require('cors');
 const EventEmitter = require('eventemitter3');
 const NodeCache = require('node-cache');
 const { PolynomialRegression } = require('ml-regression');
+const { responseMiddleware, standardLimiter } = require('../../shared/middleware');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
 const PORT = process.env.PORT || 3009;
 
@@ -41,10 +44,10 @@ function analyzeFailurePredictions() {
     if (data.history && data.history.length >= 10) {
       const timestamps = data.history.map((_, i) => i);
       const values = data.history.map(h => h.value);
-      
+
       const regression = new PolynomialRegression(timestamps, values, 2);
       const predictedValue = regression.predict(data.history.length + 5);
-      
+
       const threshold = data.threshold || 90;
       if (predictedValue > threshold) {
         emitOrchestratorEvent('predicted-failure', {
@@ -61,13 +64,13 @@ function analyzeFailurePredictions() {
 // Automated Incident Response
 function handleIncident(incident) {
   console.log(`⚠️ Incident detected: ${incident.type} - ${incident.severity}`);
-  
+
   const responsePlan = generateResponsePlan(incident);
-  
+
   responsePlan.actions.forEach(action => {
     eventBus.emit(`command.${action.target}`, action.command);
   });
-  
+
   activeIncidents.set(incident.id, {
     ...incident,
     responsePlan,
@@ -126,7 +129,7 @@ function runEquityAudit() {
   });
 
   const equityScore = calculateEquityScore(serviceDistribution);
-  
+
   eventBus.emit('audit.completed', {
     timestamp: Date.now(),
     equityScore,
@@ -146,21 +149,21 @@ function generateEquityRecommendations(distribution) {
 // Privacy Protection Layer
 function anonymizeData(data) {
   const sanitized = { ...data };
-  
+
   delete sanitized.citizenId;
   delete sanitized.personalInfo;
   delete sanitized.locationHistory;
-  
+
   sanitized.aggregated = true;
   sanitized.anonymizedAt = Date.now();
-  
+
   return sanitized;
 }
 
 // Event Bus Handlers
 eventBus.on('service.event', (event) => {
   systemState.set(event.source, event.data);
-  
+
   if (event.severity === 'critical') {
     handleIncident(event);
   }
@@ -193,7 +196,7 @@ setInterval(runEquityAudit, 300000);
 
 // API Endpoints
 app.get('/api/status', (req, res) => {
-  res.json({
+  res.success({
     orchestrator: 'online',
     registeredServices: registeredServices.size,
     activeIncidents: activeIncidents.size,
@@ -204,16 +207,16 @@ app.get('/api/status', (req, res) => {
 
 app.post('/api/event', (req, res) => {
   eventBus.emit('service.event', req.body);
-  res.json({ received: true });
+  res.success({ received: true });
 });
 
 app.get('/api/incidents', (req, res) => {
-  res.json(Array.from(activeIncidents.values()));
+  res.success(Array.from(activeIncidents.values()));
 });
 
 app.get('/api/audit/equity', (req, res) => {
   runEquityAudit();
-  res.json({ status: 'audit-completed' });
+  res.success({ status: 'audit-completed' });
 });
 
 app.listen(PORT, () => {

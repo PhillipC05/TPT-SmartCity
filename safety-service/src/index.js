@@ -1,10 +1,14 @@
 const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
+const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(responseMiddleware);
+app.use(standardLimiter);
 
 // ==============================================
 
@@ -12,7 +16,7 @@ app.use(express.json());
 // ==============================================
 
 app.get('/api/safety/status', (req, res) => {
-  res.json({
+  res.success({
     status: 'online',
     service: 'Public Safety Service',
     version: '0.1.0',
@@ -31,94 +35,88 @@ app.get('/api/safety/status', (req, res) => {
 // 1. EMERGENCY SERVICE DISPATCH COORDINATION
 // ==============================================
 
-app.get('/api/safety/dispatch/active', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM safety_dispatches 
-      WHERE status != 'resolved' 
-      ORDER BY reported_at DESC LIMIT 3
-    `);
-    
-    const dispatches = result.rows.map(row => ({
-      ...row,
-      reportedAt: row.reported_at,
-      coordinates: row.coordinates || {}
-    }));
+app.get('/api/safety/dispatch/active', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM safety_dispatches 
+    WHERE status != 'resolved' 
+    ORDER BY reported_at DESC LIMIT 3
+  `);
 
-    res.json({
-      totalActive: dispatches.length,
-      dispatches,
-      availableUnits: {
-        fire: 8,
-        police: 15,
-        ambulance: 6,
-        rescue: 3
-      },
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Dispatch query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+  const dispatches = result.rows.map(row => ({
+    ...row,
+    reportedAt: row.reported_at,
+    coordinates: row.coordinates || {}
+  }));
+
+  res.success({
+    totalActive: dispatches.length,
+    dispatches,
+    availableUnits: {
+      fire: 8,
+      police: 15,
+      ambulance: 6,
+      rescue: 3
+    },
+    generatedAt: new Date().toISOString()
+  });
+}));
+
+const createDispatchSchema = Joi.object({
+  type: Joi.string().max(50).required(),
+  location: Joi.string().max(500).required(),
+  coordinates: Joi.object().optional(),
+  description: Joi.string().max(2000).optional().allow(null, '')
 });
 
-app.post('/api/safety/dispatch/create', async (req, res) => {
+app.post('/api/safety/dispatch/create', validate('body', createDispatchSchema), asyncHandler(async (req, res) => {
   const { type, location, coordinates, description } = req.body;
-  
+
   const priority = (type === 'fire' || type === 'medical') ? 'high' : 'medium';
   const id = `dispatch-${Date.now()}`;
-  
-  try {
-    const result = await query(`
-      INSERT INTO safety_dispatches (id, type, location, coordinates, description, status, priority, reported_at, eta) 
-      VALUES ($1, $2, $3, $4, $5, 'received', $6, NOW(), 0)
-      RETURNING *
-    `, [id, type, location, coordinates || {}, description, priority]);
 
-    const dispatch = result.rows[0];
-    dispatch.reportedAt = dispatch.reported_at;
+  const result = await query(`
+    INSERT INTO safety_dispatches (id, type, location, coordinates, description, status, priority, reported_at, eta) 
+    VALUES ($1, $2, $3, $4, $5, 'received', $6, NOW(), 0)
+    RETURNING *
+  `, [id, type, location, coordinates || {}, description, priority]);
 
-    res.status(201).json({
-      success: true,
-      message: 'Emergency dispatch created successfully',
-      dispatch
-    });
-  } catch (err) {
-    console.error('Dispatch create error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const dispatch = result.rows[0];
+  dispatch.reportedAt = dispatch.reported_at;
+
+  res.created({
+    message: 'Emergency dispatch created successfully',
+    dispatch
+  });
+}));
 
 // ==============================================
 // 2. EVACUATION ROUTING SYSTEM
 // ==============================================
 
-app.get('/api/safety/evacuation/routes', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM evacuation_routes ORDER BY name');
-    
-    const routes = result.rows.map(row => ({
-      ...row,
-      estimatedTime: row.estimated_time,
-      waypoints: row.waypoints || [],
-      blockedSegments: row.blocked_segments || [],
-      lastUpdated: row.updated_at
-    }));
+app.get('/api/safety/evacuation/routes', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM evacuation_routes ORDER BY name');
 
-    res.json({
-      activeRoutes: routes.length,
-      routes,
-      lastUpdated: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Evac routes query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+  const routes = result.rows.map(row => ({
+    ...row,
+    estimatedTime: row.estimated_time,
+    waypoints: row.waypoints || [],
+    blockedSegments: row.blocked_segments || [],
+    lastUpdated: row.updated_at
+  }));
+
+  res.success({
+    activeRoutes: routes.length,
+    routes,
+    lastUpdated: new Date().toISOString()
+  });
+}));
+
+const evacuationCalcSchema = Joi.object({
+  userLocation: Joi.string().required(),
+  incidentLocation: Joi.string().required()
 });
 
-app.post('/api/safety/evacuation/calculate', (req, res) => {
-  const { userLocation, incidentLocation } = req.body;
-  
+app.post('/api/safety/evacuation/calculate', validate('body', evacuationCalcSchema), (req, res) => {
   const recommendedRoute = {
     routeId: 'route-01',
     distance: 6.4,
@@ -133,8 +131,7 @@ app.post('/api/safety/evacuation/calculate', (req, res) => {
     calculatedAt: new Date().toISOString()
   };
 
-  res.json({
-    success: true,
+  res.success({
     recommendedRoute,
     evacuationPriority: 'immediate'
   });
@@ -144,128 +141,115 @@ app.post('/api/safety/evacuation/calculate', (req, res) => {
 // 3. INCIDENT MANAGEMENT DASHBOARD
 // ==============================================
 
-app.get('/api/safety/incidents/dashboard', async (req, res) => {
-  try {
-    const incidentsResult = await query(`
-      SELECT * FROM safety_incidents 
-      ORDER BY reported_at DESC LIMIT 5
-    `);
-    
-    const incidents = incidentsResult.rows.map(row => ({
-      ...row,
-      reportedAt: row.reported_at,
-      affectedArea: row.affected_area,
-      timeline: row.timeline || []
-    }));
+app.get('/api/safety/incidents/dashboard', asyncHandler(async (req, res) => {
+  const incidentsResult = await query(`
+    SELECT * FROM safety_incidents 
+    ORDER BY reported_at DESC LIMIT 5
+  `);
 
-    const activeCount = await query('SELECT COUNT(*) FROM safety_incidents WHERE status = \'active\'');
-    const evacTotal = await query('SELECT SUM(evacuations) FROM safety_incidents');
+  const incidents = incidentsResult.rows.map(row => ({
+    ...row,
+    reportedAt: row.reported_at,
+    affectedArea: row.affected_area,
+    timeline: row.timeline || []
+  }));
 
-    res.json({
-      activeIncidents: parseInt(activeCount.rows[0].count),
-      resolvedToday: 7, // Mock - add table if needed
-      totalRespondersActive: 41, // Mock - aggregate from dispatches
-      peopleEvacuated: parseInt(evacTotal.rows[0].sum) || 0,
-      incidents,
-      systemStatus: 'operational',
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Incidents dashboard error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const activeCount = await query('SELECT COUNT(*) FROM safety_incidents WHERE status = \'active\'');
+  const evacTotal = await query('SELECT SUM(evacuations) FROM safety_incidents');
+
+  res.success({
+    activeIncidents: parseInt(activeCount.rows[0].count),
+    resolvedToday: 7,
+    totalRespondersActive: 41,
+    peopleEvacuated: parseInt(evacTotal.rows[0].sum) || 0,
+    incidents,
+    systemStatus: 'operational',
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 // ==============================================
 // 4. PUBLIC WARNING BROADCAST SYSTEM
 // ==============================================
 
-app.get('/api/safety/warnings/active', async (req, res) => {
-  try {
-    const result = await query(`
-      SELECT * FROM public_warnings 
-      WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())
-      ORDER BY effective_from DESC
-    `);
-    
-    const warnings = result.rows.map(row => ({
-      ...row,
-      effectiveFrom: row.effective_from,
-      expiresAt: row.expires_at,
-      area: row.area || [],
-      instructions: ['Stay indoors', 'Monitor official channels'] // Mock per warning
-    }));
+app.get('/api/safety/warnings/active', asyncHandler(async (req, res) => {
+  const result = await query(`
+    SELECT * FROM public_warnings 
+    WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())
+    ORDER BY effective_from DESC
+  `);
 
-    res.json({
-      activeWarnings: warnings.length,
-      warnings,
-      lastBroadcast: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Warnings query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
+  const warnings = result.rows.map(row => ({
+    ...row,
+    effectiveFrom: row.effective_from,
+    expiresAt: row.expires_at,
+    area: row.area || [],
+    instructions: ['Stay indoors', 'Monitor official channels']
+  }));
+
+  res.success({
+    activeWarnings: warnings.length,
+    warnings,
+    lastBroadcast: new Date().toISOString()
+  });
+}));
+
+const broadcastWarningSchema = Joi.object({
+  level: Joi.string().valid('advisory', 'watch', 'warning').required(),
+  type: Joi.string().max(50).required(),
+  title: Joi.string().max(200).required(),
+  message: Joi.string().max(2000).required(),
+  area: Joi.array().items(Joi.string()).optional()
 });
 
-app.post('/api/safety/warnings/broadcast', async (req, res) => {
+app.post('/api/safety/warnings/broadcast', validate('body', broadcastWarningSchema), asyncHandler(async (req, res) => {
   const { level, type, title, message, area } = req.body;
-  
+
   const id = `warning-${Date.now()}`;
-  
-  try {
-    const result = await query(`
-      INSERT INTO public_warnings (id, level, type, title, message, area, effective_from, status) 
-      VALUES ($1, $2, $3, $4, $5, $6, NOW(), 'active')
-      RETURNING *
-    `, [id, level, type, title, message, area || []]);
 
-    const warning = result.rows[0];
-    warning.effectiveFrom = warning.effective_from;
+  const result = await query(`
+    INSERT INTO public_warnings (id, level, type, title, message, area, effective_from, status) 
+    VALUES ($1, $2, $3, $4, $5, $6, NOW(), 'active')
+    RETURNING *
+  `, [id, level, type, title, message, area || []]);
 
-    res.status(201).json({
-      success: true,
-      message: 'Warning broadcast initiated',
-      recipients: 42873,
-      warning
-    });
-  } catch (err) {
-    console.error('Warnings broadcast error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const warning = result.rows[0];
+  warning.effectiveFrom = warning.effective_from;
+
+  res.created({
+    message: 'Warning broadcast initiated',
+    recipients: 42873,
+    warning
+  });
+}));
 
 // ==============================================
 // 5. EMERGENCY ASSEMBLY POINT MAPPING
 // ==============================================
 
-app.get('/api/safety/assembly/points', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM assembly_points');
-    
-    const points = result.rows.map(row => ({
-      ...row,
-      lastUpdated: row.last_updated,
-      facilities: row.facilities || [],
-      coordinates: row.coordinates || {}
-    }));
+app.get('/api/safety/assembly/points', asyncHandler(async (req, res) => {
+  const result = await query('SELECT * FROM assembly_points');
 
-    const totalOccupancy = points.reduce((sum, p) => sum + (p.current_occupancy || 0), 0);
+  const points = result.rows.map(row => ({
+    ...row,
+    lastUpdated: row.last_updated,
+    facilities: row.facilities || [],
+    coordinates: row.coordinates || {}
+  }));
 
-    res.json({
-      totalPoints: points.length,
-      points,
-      totalOccupancy,
-      generatedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Assembly points query error:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+  const totalOccupancy = points.reduce((sum, p) => sum + (p.current_occupancy || 0), 0);
+
+  res.success({
+    totalPoints: points.length,
+    points,
+    totalOccupancy,
+    generatedAt: new Date().toISOString()
+  });
+}));
 
 app.get('/api/safety/assembly/nearest', (req, res) => {
   const { lat, lng } = req.query;
-  
+
   const nearestPoints = [
     {
       id: 'ap-north-001',
@@ -291,7 +275,7 @@ app.get('/api/safety/assembly/nearest', (req, res) => {
     }
   ];
 
-  res.json({
+  res.success({
     userLocation: { lat, lng },
     nearestPoints,
     recommendedPoint: nearestPoints[0],
@@ -361,6 +345,13 @@ async function seedDemoData() {
     console.error('Seed error:', err);
   }
 }
+
+// ==============================================
+// NOT FOUND & ERROR HANDLER
+// ==============================================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 3006;
 

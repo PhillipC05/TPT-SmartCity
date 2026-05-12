@@ -10,6 +10,10 @@
   "dependencies": {
     "express": "^4.19.2",
     "cors": "^2.8.5",
-    "pg": "^8.11.3"
+    "express-pino-logger": "^4.0.0",
+    "express-rate-limit": "^7.1.5",
+    "joi": "^17.12.0",
+    "pg": "^8.11.3",
+    "pino": "^8.19.0"
   }
 }
