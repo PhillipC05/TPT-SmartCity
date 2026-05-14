@@ -1,0 +1,723 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TPT SmartCity API",
+    "description": "Comprehensive REST API for TPT SmartCity — a unified platform integrating traffic management, public transit, parking, energy monitoring, environmental surveillance, public safety, water & utilities, citizen engagement, and digital twin visualization.",
+    "version": "0.1.0",
+    "contact": {
+      "name": "TPT SmartCity Team"
+    }
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "API Gateway" },
+    { "url": "http://localhost:3001", "description": "Traffic Service" },
+    { "url": "http://localhost:3002", "description": "Energy Service" },
+    { "url": "http://localhost:3003", "description": "Environment Service (Water/Utilities)" },
+    { "url": "http://localhost:3004", "description": "Citizen Portal" },
+    { "url": "http://localhost:3005", "description": "Environment Monitoring Service" },
+    { "url": "http://localhost:3006", "description": "Public Safety Service" },
+    { "url": "http://localhost:3007", "description": "Water & Utility Service" },
+    { "url": "http://localhost:3008", "description": "Digital Twin Service" },
+    { "url": "http://localhost:3009", "description": "AI Orchestrator Service" }
+  ],
+  "tags": [
+    { "name": "Health", "description": "Health check endpoints (standard across all services)" },
+    { "name": "Auth", "description": "Authentication and user management" },
+    { "name": "Traffic", "description": "Traffic control, sensors, incidents" },
+    { "name": "Transit", "description": "Public transit routes, stops, vehicles" },
+    { "name": "Parking", "description": "Parking lot management and reservations" },
+    { "name": "Energy", "description": "Energy monitoring, smart meters, grid" },
+    { "name": "Environment", "description": "Air quality, noise, weather, flood monitoring" },
+    { "name": "Safety", "description": "Emergency dispatch, evacuations, warnings" },
+    { "name": "Water & Utilities", "description": "Water network, waste, lighting, billing" },
+    { "name": "Citizen", "description": "Service requests, announcements, feedback, notifications" },
+    { "name": "Digital Twin", "description": "3D city model state and sensor sync" },
+    { "name": "Orchestrator", "description": "AI orchestration, events, equity audits, optimization" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Full health check",
+        "description": "Returns service status, version, and uptime. Available on every microservice.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "service": { "type": "string", "example": "Traffic Management Service" },
+                    "version": { "type": "string", "example": "0.1.0" },
+                    "timestamp": { "type": "string", "format": "date-time" },
+                    "uptime": { "type": "number", "example": 3600.5 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Liveness probe",
+        "description": "Kubernetes liveness probe — returns 200 if process is alive.",
+        "operationId": "getLiveness",
+        "responses": { "200": { "description": "Alive" } }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Readiness probe",
+        "description": "Kubernetes readiness probe — checks database connectivity and returns 200 when ready.",
+        "operationId": "getReadiness",
+        "responses": {
+          "200": { "description": "Ready to serve traffic" },
+          "503": { "description": "Not ready — database or dependencies unavailable" }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Root endpoint",
+        "description": "API Gateway root with status info.",
+        "operationId": "getRoot",
+        "responses": {
+          "200": {
+            "description": "Gateway info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "message": { "type": "string" },
+                        "status": { "type": "string" },
+                        "version": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Gateway status",
+        "operationId": "getGatewayStatus",
+        "responses": {
+          "200": {
+            "description": "Gateway status information"
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a new user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "name"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 6 },
+                  "name": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "User registered successfully" },
+          "400": { "description": "User already exists" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login successful, returns JWT token" },
+          "401": { "description": "Invalid credentials" }
+        }
+      }
+    },
+    "/api/admin/dashboard": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Admin dashboard",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Admin dashboard access granted" },
+          "403": { "description": "Insufficient permissions" }
+        }
+      }
+    },
+    "/api/traffic/status": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "Traffic service status",
+        "responses": { "200": { "description": "Traffic service operational status" } }
+      }
+    },
+    "/api/traffic/intersections": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "List all intersections",
+        "responses": { "200": { "description": "Array of intersections" } }
+      }
+    },
+    "/api/traffic/lights": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "List all traffic lights",
+        "responses": { "200": { "description": "Array of traffic lights" } }
+      }
+    },
+    "/api/traffic/sensors": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "List all traffic sensors",
+        "responses": { "200": { "description": "Array of traffic sensors" } }
+      }
+    },
+    "/api/traffic/incidents": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "List traffic incidents",
+        "responses": { "200": { "description": "Array of traffic incidents" } }
+      }
+    },
+    "/api/traffic/flow": {
+      "get": {
+        "tags": ["Traffic"],
+        "summary": "Traffic flow analytics",
+        "responses": { "200": { "description": "Traffic flow data" } }
+      }
+    },
+    "/api/traffic/transit/routes": {
+      "get": {
+        "tags": ["Transit"],
+        "summary": "List all transit routes",
+        "responses": { "200": { "description": "Array of transit routes" } }
+      }
+    },
+    "/api/traffic/transit/stops": {
+      "get": {
+        "tags": ["Transit"],
+        "summary": "List all transit stops",
+        "responses": { "200": { "description": "Array of transit stops" } }
+      }
+    },
+    "/api/traffic/transit/vehicles": {
+      "get": {
+        "tags": ["Transit"],
+        "summary": "List active transit vehicles",
+        "responses": { "200": { "description": "Array of transit vehicles with real-time positions" } }
+      }
+    },
+    "/api/traffic/parking/lots": {
+      "get": {
+        "tags": ["Parking"],
+        "summary": "List all parking lots",
+        "responses": { "200": { "description": "Array of parking lots with occupancy" } }
+      }
+    },
+    "/api/traffic/parking/spaces": {
+      "get": {
+        "tags": ["Parking"],
+        "summary": "List parking spaces",
+        "responses": { "200": { "description": "Array of parking spaces" } }
+      }
+    },
+    "/api/traffic/parking/reservations": {
+      "get": {
+        "tags": ["Parking"],
+        "summary": "List parking reservations",
+        "responses": { "200": { "description": "Array of parking reservations" } }
+      }
+    },
+    "/api/energy/status": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Energy service status",
+        "responses": { "200": { "description": "Energy service operational status" } }
+      }
+    },
+    "/api/energy/zones": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "List all energy zones",
+        "responses": { "200": { "description": "Array of energy zones" } }
+      }
+    },
+    "/api/energy/meters": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "List smart meters",
+        "responses": { "200": { "description": "Array of smart meters" } }
+      }
+    },
+    "/api/energy/consumption": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Energy consumption readings",
+        "responses": { "200": { "description": "Array of consumption readings" } }
+      }
+    },
+    "/api/energy/grid": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Grid load monitoring",
+        "responses": { "200": { "description": "Grid load data" } }
+      }
+    },
+    "/api/energy/renewable": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Renewable energy sources",
+        "responses": { "200": { "description": "Array of renewable sources" } }
+      }
+    },
+    "/api/energy/demand": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Demand response events",
+        "responses": { "200": { "description": "Array of demand response events" } }
+      }
+    },
+    "/api/energy/carbon": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Carbon footprint tracking",
+        "responses": { "200": { "description": "Carbon footprint data" } }
+      }
+    },
+    "/api/energy/forecast": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Load forecasts",
+        "responses": { "200": { "description": "Array of load forecasts" } }
+      }
+    },
+    "/api/energy/alerts": {
+      "get": {
+        "tags": ["Energy"],
+        "summary": "Energy alerts",
+        "responses": { "200": { "description": "Array of energy alerts" } }
+      }
+    },
+    "/api/environment/air-quality": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Air quality sensor network",
+        "responses": { "200": { "description": "Air quality readings from all sensors" } }
+      }
+    },
+    "/api/environment/noise": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Noise pollution monitoring",
+        "responses": { "200": { "description": "Noise level readings" } }
+      }
+    },
+    "/api/environment/weather": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Weather station data",
+        "responses": { "200": { "description": "Current weather and 5-day forecast" } }
+      }
+    },
+    "/api/environment/flood": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Flood hazard monitoring",
+        "responses": { "200": { "description": "Water level readings from flood monitoring points" } }
+      }
+    },
+    "/api/environment/reports/daily": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Daily environmental report",
+        "responses": { "200": { "description": "Aggregated daily environmental scorecard" } }
+      }
+    },
+    "/api/environment/alerts": {
+      "get": {
+        "tags": ["Environment"],
+        "summary": "Active environmental alerts",
+        "responses": { "200": { "description": "Active environmental alerts" } }
+      }
+    },
+    "/api/safety/status": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Safety service status",
+        "responses": { "200": { "description": "Public safety service status" } }
+      }
+    },
+    "/api/safety/dispatch/active": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Active emergency dispatches",
+        "responses": { "200": { "description": "Active dispatches with available units" } }
+      }
+    },
+    "/api/safety/dispatch/create": {
+      "post": {
+        "tags": ["Safety"],
+        "summary": "Create emergency dispatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["type", "location"],
+                "properties": {
+                  "type": { "type": "string", "description": "fire, medical, police, traffic_accident" },
+                  "location": { "type": "string" },
+                  "description": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Dispatch created" } }
+      }
+    },
+    "/api/safety/evacuation/routes": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Evacuation routes",
+        "responses": { "200": { "description": "Evacuation routes with waypoints" } }
+      }
+    },
+    "/api/safety/incidents/dashboard": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Incident dashboard",
+        "responses": { "200": { "description": "Active incidents and responder status" } }
+      }
+    },
+    "/api/safety/warnings/active": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Active public warnings",
+        "responses": { "200": { "description": "Active public warnings" } }
+      }
+    },
+    "/api/safety/warnings/broadcast": {
+      "post": {
+        "tags": ["Safety"],
+        "summary": "Broadcast a public warning",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["level", "type", "title", "message"],
+                "properties": {
+                  "level": { "type": "string", "enum": ["advisory", "watch", "warning"] },
+                  "type": { "type": "string" },
+                  "title": { "type": "string" },
+                  "message": { "type": "string" },
+                  "area": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Warning broadcast initiated" } }
+      }
+    },
+    "/api/safety/assembly/points": {
+      "get": {
+        "tags": ["Safety"],
+        "summary": "Assembly points",
+        "responses": { "200": { "description": "Emergency assembly points" } }
+      }
+    },
+    "/api/water/status": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Water service status",
+        "responses": { "200": { "description": "Water service operational status" } }
+      }
+    },
+    "/api/water/network": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Water network overview",
+        "responses": { "200": { "description": "Aggregated water network pressure, flow, quality" } }
+      }
+    },
+    "/api/water/outages": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Active water outages",
+        "responses": { "200": { "description": "Active water outages" } }
+      }
+    },
+    "/api/waste/collection": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Waste collection routes",
+        "responses": { "200": { "description": "Waste collection routes and status" } }
+      }
+    },
+    "/api/lighting/status": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Smart street lighting status",
+        "responses": { "200": { "description": "Street light status by zone" } }
+      }
+    },
+    "/api/billing/overview": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Utility billing overview",
+        "responses": { "200": { "description": "Billing summary" } }
+      }
+    },
+    "/api/maintenance/schedule": {
+      "get": {
+        "tags": ["Water & Utilities"],
+        "summary": "Maintenance task schedule",
+        "responses": { "200": { "description": "Scheduled and overdue maintenance tasks" } }
+      }
+    },
+    "/api/citizen/status": {
+      "get": {
+        "tags": ["Citizen"],
+        "summary": "Citizen portal status",
+        "responses": { "200": { "description": "Citizen portal operational status" } }
+      }
+    },
+    "/api/citizen/requests": {
+      "get": {
+        "tags": ["Citizen"],
+        "summary": "List service requests",
+        "responses": { "200": { "description": "Service requests and open count" } }
+      },
+      "post": {
+        "tags": ["Citizen"],
+        "summary": "Submit a service request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["type", "location"],
+                "properties": {
+                  "type": { "type": "string" },
+                  "location": { "type": "string" },
+                  "description": { "type": "string" },
+                  "contact": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Service request created" } }
+      }
+    },
+    "/api/citizen/announcements": {
+      "get": {
+        "tags": ["Citizen"],
+        "summary": "Public announcements",
+        "responses": { "200": { "description": "Active announcements sorted by priority" } }
+      }
+    },
+    "/api/citizen/feedback": {
+      "post": {
+        "tags": ["Citizen"],
+        "summary": "Submit feedback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["category", "rating"],
+                "properties": {
+                  "category": { "type": "string" },
+                  "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+                  "comments": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Feedback submitted" } }
+      }
+    },
+    "/api/citizen/status-updates": {
+      "get": {
+        "tags": ["Citizen"],
+        "summary": "Real-time status updates",
+        "responses": { "200": { "description": "Recent status updates" } }
+      }
+    },
+    "/api/citizen/notifications/subscribe": {
+      "post": {
+        "tags": ["Citizen"],
+        "summary": "Subscribe to push notifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["deviceId"],
+                "properties": {
+                  "deviceId": { "type": "string" },
+                  "preferences": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Subscription successful" } }
+      }
+    },
+    "/api/citizen/notifications/send": {
+      "post": {
+        "tags": ["Citizen"],
+        "summary": "Dispatch push notification",
+        "description": "Send notifications to specific devices, preference groups, or broadcast to all subscribers.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "body"],
+                "properties": {
+                  "title": { "type": "string", "maxLength": 200 },
+                  "body": { "type": "string", "maxLength": 2000 },
+                  "category": { "type": "string", "enum": ["emergency", "maintenance", "announcements", "traffic", "environment", "energy"] },
+                  "targetDevice": { "type": "string", "description": "Send to specific device ID" },
+                  "targetPreference": { "type": "string", "description": "Send to all devices with this preference tag" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Notifications dispatched" } }
+      }
+    },
+    "/api/citizen/notifications/subscriptions": {
+      "get": {
+        "tags": ["Citizen"],
+        "summary": "List notification subscriptions",
+        "responses": { "200": { "description": "All device subscriptions" } }
+      }
+    },
+    "/api/state": {
+      "get": {
+        "tags": ["Digital Twin"],
+        "summary": "Digital twin city state",
+        "responses": { "200": { "description": "Current buildings and sensor state" } }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "tags": ["Digital Twin"],
+        "summary": "State history info",
+        "responses": { "200": { "description": "Historical state recording statistics" } }
+      }
+    },
+    "/api/update/{entityType}/{entityId}": {
+      "post": {
+        "tags": ["Digital Twin"],
+        "summary": "Update digital twin entity state",
+        "parameters": [
+          { "name": "entityType", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "entityId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Entity state updated" } }
+      }
+    },
+    "/api/orchestrator/status": {
+      "get": {
+        "tags": ["Orchestrator"],
+        "summary": "Orchestrator status",
+        "responses": { "200": { "description": "Orchestrator service status and registered services" } }
+      }
+    },
+    "/api/event": {
+      "post": {
+        "tags": ["Orchestrator"],
+        "summary": "Submit service event",
+        "responses": { "200": { "description": "Event received by orchestrator" } }
+      }
+    },
+    "/api/incidents": {
+      "get": {
+        "tags": ["Orchestrator"],
+        "summary": "Active incidents",
+        "responses": { "200": { "description": "Active incidents with response plans" } }
+      }
+    },
+    "/api/audit/equity": {
+      "get": {
+        "tags": ["Orchestrator"],
+        "summary": "Run equity audit",
+        "description": "Triggers an equity audit using real database queries for response times, coverage, and resource allocation.",
+        "responses": { "200": { "description": "Equity audit completed" } }
+      }
+    },
+    "/api/optimization/routes": {
+      "get": {
+        "tags": ["Orchestrator"],
+        "summary": "Optimized route distances",
+        "description": "Returns distance calculations between intersections using real geospatial database queries.",
+        "responses": { "200": { "description": "Optimized routes with distances" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    { "bearerAuth": [] }
+  ]
+}

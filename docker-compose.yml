@@ -153,5 +153,49 @@ services:
       postgres:
         condition: service_healthy
 
+  # ============================================
+  # OBSERVABILITY & MONITORING
+  # ============================================
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deployment/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    depends_on:
+      - api-gateway
+      - traffic-service
+      - energy-service
+      - environment-service
+      - citizen-portal
+      - safety-service
+      - water-service
+      - digital-twin
+      - orchestrator
+
+  grafana:
+    image: grafana/grafana:10.3.3
+    ports:
+      - "3100:3000"
+    volumes:
+      - ./deployment/grafana-dashboards:/etc/grafana/provisioning/dashboards
+      - ./deployment/grafana-datasources:/etc/grafana/provisioning/datasources
+      - grafana_data:/var/lib/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+    depends_on:
+      - prometheus
+
 volumes:
   postgres_data:
+  prometheus_data:
+  grafana_data:

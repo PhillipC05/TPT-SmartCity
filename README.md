@@ -8,7 +8,7 @@ Enterprise grade open source smart city management platform. This is a complete 
 
 ```bash
 # Clone repository
-git clone https://github.com/tptsmartcity/platform.git
+git clone https://github.com/PhillipC05/TPT-SmartCity.git
 cd platform
 
 # Install dependencies

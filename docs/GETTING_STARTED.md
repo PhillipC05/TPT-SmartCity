@@ -23,7 +23,7 @@ Before you begin, ensure you have the following installed:
 ## 1. Clone Repository
 
 ```bash
-git clone https://github.com/tptsmartcity/platform.git
+git clone https://github.com/PhillipC05/TPT-SmartCity.git
 cd platform
 ```
 

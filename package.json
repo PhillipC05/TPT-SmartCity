@@ -29,7 +29,10 @@
     "lint": "npx eslint . --ext .js --ignore-pattern node_modules --ignore-pattern frontend/output.css",
     "format": "npx prettier --check . --ignore-path .gitignore",
     "format:fix": "npx prettier --write . --ignore-path .gitignore",
-    "db:init": "node database/init.js"
+    "db:init": "node database/init.js",
+    "test": "node tests/integration.test.js",
+    "test:integration": "node tests/integration.test.js",
+    "services:install": "npm --prefix services/traffic-service install && npm --prefix energy-service install && npm --prefix environment-service install && npm --prefix citizen-portal install && npm --prefix safety-service install && npm --prefix water-service install && npm --prefix digital-twin install && npm --prefix orchestrator install"
   },
 
   "repository": {

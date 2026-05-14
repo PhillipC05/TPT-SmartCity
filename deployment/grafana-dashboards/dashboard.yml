@@ -1,0 +1,12 @@
+# TPT SmartCity - Grafana Dashboard Provisioning
+apiVersion: 1
+
+providers:
+  - name: 'TPT SmartCity Dashboards'
+    orgId: 1
+    folder: 'SmartCity'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

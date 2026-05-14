@@ -3,6 +3,9 @@ const cors = require('cors');
 const pino = require('pino');
 const expressPino = require('express-pino-logger');
 const { errorHandler, notFoundHandler, responseMiddleware, standardLimiter } = require('../shared/middleware');
+const { createHealthRoutes } = require('../shared/health');
+const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../shared/metrics');
+const { initErrorTracking } = require('../shared/errorTracking');
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'info', name: 'energy-service' });
 const expressLogger = expressPino({ logger });
@@ -13,6 +16,25 @@ app.use(express.json());
 app.use(expressLogger);
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// Prometheus Metrics
+const metrics = createMetricsRegistry('energy_service');
+app.use(metricsMiddleware(metrics));
+app.get('/metrics', metricsEndpoint(metrics));
+
+// Sentry Error Tracking
+const errorTracker = initErrorTracking({
+  serviceName: 'energy-service',
+  version: '0.1.0'
+});
+
+// Health Check Endpoints (liveness, readiness, full health)
+const health = createHealthRoutes({
+  serviceName: 'Energy Monitoring Service',
+  version: '0.1.0',
+  hasDatabase: true
+});
+health.registerHealthRoutes(app);
 
 // ============================================
 // HEALTH & STATUS
@@ -36,6 +58,7 @@ app.use('/api/energy/alerts', require('./routes/alerts'));
 // ============================================
 // NOT FOUND & ERROR HANDLER
 // ============================================
+app.use(errorTracker.sentryErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
@@ -47,6 +70,7 @@ const PORT = process.env.PORT || 3002;
 app.listen(PORT, () => {
   logger.info(`Energy Monitoring Service running on port ${PORT}`);
   logger.info(`API: http://localhost:${PORT}/api/energy/status`);
+  logger.info(`Metrics: http://localhost:${PORT}/metrics`);
   logger.info(`Database: PostgreSQL (shared connection)`);
   logger.info(`Systems: Smart Meters, Grid Load, Renewables, Demand Response`);
 });

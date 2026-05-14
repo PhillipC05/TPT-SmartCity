@@ -1,23 +1,21 @@
 {
-  "name": "ai-orchestrator",
-  "version": "1.0.0",
-  "description": "TPT Smart City AI Orchestrator Module",
+  "name": "@smartcity/orchestrator",
+  "version": "0.1.0",
+  "description": "AI Orchestrator Service",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "nodemon src/index.js"
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
   },
   "dependencies": {
-    "express": "^4.18.2",
-    "mqtt": "^5.3.0",
-    "eventemitter3": "^5.0.1",
-    "node-cache": "^5.1.2",
-    "lodash": "^4.17.21",
-    "ml-regression": "^5.0.0",
     "cors": "^2.8.5",
-    "express-rate-limit": "^7.1.5"
-  },
-  "devDependencies": {
-    "nodemon": "^3.0.1"
+    "eventemitter3": "^5.0.1",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.5.1",
+    "ml-regression": "^5.2.0",
+    "node-cache": "^5.1.2",
+    "pg": "^8.12.0",
+    "prom-client": "^15.1.0",
+    "@sentry/node": "^7.108.0"
   }
 }

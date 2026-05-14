@@ -1,0 +1,66 @@
+# TPT SmartCity - Prometheus Configuration
+# Scrapes metrics from all microservices
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Rule files for alerting
+rule_files: []
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'api-gateway'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['api-gateway:3000']
+
+  - job_name: 'traffic-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['traffic-service:3001']
+
+  - job_name: 'energy-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['energy-service:3002']
+
+  - job_name: 'environment-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['environment-service:3003']
+
+  - job_name: 'citizen-portal'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['citizen-portal:3004']
+
+  - job_name: 'safety-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['safety-service:3006']
+
+  - job_name: 'water-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['water-service:3007']
+
+  - job_name: 'digital-twin'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['digital-twin:3008']
+
+  - job_name: 'orchestrator'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['orchestrator:3009']

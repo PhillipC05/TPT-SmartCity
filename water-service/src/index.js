@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
 const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+const { createHealthRoutes } = require('../../shared/health');
+const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
+const { initErrorTracking } = require('../../shared/errorTracking');
 
 const app = express();
 
@@ -9,6 +12,25 @@ app.use(cors());
 app.use(express.json());
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// Prometheus Metrics
+const metrics = createMetricsRegistry('water_service');
+app.use(metricsMiddleware(metrics));
+app.get('/metrics', metricsEndpoint(metrics));
+
+// Sentry Error Tracking
+const errorTracker = initErrorTracking({
+  serviceName: 'water-service',
+  version: '0.1.0'
+});
+
+// Health Check Endpoints (liveness, readiness, full health)
+const health = createHealthRoutes({
+  serviceName: 'Water Network Monitoring Service',
+  version: '0.1.0',
+  hasDatabase: true
+});
+health.registerHealthRoutes(app);
 
 app.get('/api/water/status', asyncHandler(async (req, res) => {
   const result = await query('SELECT NOW() as db_time');
@@ -261,6 +283,7 @@ async function seedDemoData() {
 // NOT FOUND & ERROR HANDLER
 // ============================================
 
+app.use(errorTracker.sentryErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

@@ -8,10 +8,32 @@ const bcrypt = require('bcryptjs');
 const { expressjwt: expressJwt } = require('express-jwt');
 const { query } = require('../shared/db');
 const { standardLimiter, strictLimiter } = require('../shared/middleware');
+const { createHealthRoutes } = require('../shared/health');
+const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../shared/metrics');
+const { initErrorTracking } = require('../shared/errorTracking');
 const rateLimit = require('express-rate-limit');
 
 const app = express();
 const server = http.createServer(app);
+
+// Prometheus Metrics
+const metrics = createMetricsRegistry('api_gateway');
+app.use(metricsMiddleware(metrics));
+app.get('/metrics', metricsEndpoint(metrics));
+
+// Sentry Error Tracking
+const errorTracker = initErrorTracking({
+  serviceName: 'api-gateway',
+  version: '0.1.0'
+});
+
+// Health Check Endpoints
+const health = createHealthRoutes({
+  serviceName: 'TPT Smart City Gateway',
+  version: '0.1.0',
+  hasDatabase: true
+});
+health.registerHealthRoutes(app);
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -62,6 +84,7 @@ app.use(authenticate);
 // JWT Error Handler
 app.use((err, req, res, next) => {
   if (err.name === 'UnauthorizedError') {
+    errorTracker.captureException(err, { level: 'warning', tags: { type: 'auth' } });
     return res.status(401).json({ 
       success: false,
       error: 'Unauthorized',
@@ -111,6 +134,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
 
     res.json({ success: true, data: { token, user: { id: user.id, email, name, role: user.role } } });
   } catch (error) {
+    errorTracker.captureException(error, { extra: { endpoint: 'register' } });
     console.error('Registration error:', error);
     res.status(500).json({ success: false, error: 'Registration failed' });
   }

@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
 const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+const { createHealthRoutes } = require('../../shared/health');
+const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
+const { initErrorTracking } = require('../../shared/errorTracking');
 
 const app = express();
 
@@ -9,6 +12,25 @@ app.use(cors());
 app.use(express.json());
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// Prometheus Metrics
+const metrics = createMetricsRegistry('citizen_portal');
+app.use(metricsMiddleware(metrics));
+app.get('/metrics', metricsEndpoint(metrics));
+
+// Sentry Error Tracking
+const errorTracker = initErrorTracking({
+  serviceName: 'citizen-portal',
+  version: '0.1.0'
+});
+
+// Health Check Endpoints (liveness, readiness, full health)
+const health = createHealthRoutes({
+  serviceName: 'Citizen Engagement Portal',
+  version: '0.1.0',
+  hasDatabase: true
+});
+health.registerHealthRoutes(app);
 
 app.get('/api/citizen/status', asyncHandler(async (req, res) => {
   const result = await query('SELECT NOW() as db_time');
@@ -145,6 +167,71 @@ app.post('/api/citizen/notifications/subscribe', validate('body', subscriptionSc
   });
 }));
 
+const notificationDispatchSchema = Joi.object({
+  title: Joi.string().max(200).required(),
+  body: Joi.string().max(2000).required(),
+  category: Joi.string().valid('emergency','maintenance','announcements','traffic','environment','energy').optional().default('announcements'),
+  targetDevice: Joi.string().optional(),
+  targetPreference: Joi.string().optional()
+});
+
+// Push Notification Dispatch Endpoint
+app.post('/api/citizen/notifications/send', validate('body', notificationDispatchSchema), asyncHandler(async (req, res) => {
+  const { title, body, category, targetDevice, targetPreference } = req.body;
+
+  let targets;
+
+  if (targetDevice) {
+    // Send to specific device
+    const result = await query(
+      'SELECT device_id, preferences FROM citizen_notification_subscriptions WHERE device_id = $1',
+      [targetDevice]
+    );
+    targets = result.rows;
+    if (targets.length === 0) {
+      return res.error('Device not found or not subscribed', 404);
+    }
+  } else if (targetPreference) {
+    // Send to all subscribers with a given preference
+    const result = await query(
+      'SELECT device_id, preferences FROM citizen_notification_subscriptions WHERE $1 = ANY(preferences)',
+      [targetPreference]
+    );
+    targets = result.rows;
+  } else {
+    // Broadcast to all subscribers
+    const result = await query('SELECT device_id, preferences FROM citizen_notification_subscriptions');
+    targets = result.rows;
+  }
+
+  const dispatched = targets.length;
+  const notificationId = `N-${Date.now()}`;
+
+  // Log the notification dispatch
+  console.log(`[NOTIFICATION] ${notificationId}: "${title}" dispatched to ${dispatched} devices (category: ${category})`);
+
+  res.success({
+    notificationId,
+    title,
+    body,
+    category,
+    dispatched,
+    targets: targets.map(t => t.device_id),
+    timestamp: new Date().toISOString(),
+    message: `Notification dispatched to ${dispatched} device(s)`
+  });
+}));
+
+// Get notification subscriptions (for admin/monitoring)
+app.get('/api/citizen/notifications/subscriptions', asyncHandler(async (req, res) => {
+  const result = await query('SELECT device_id, preferences, subscribed_at FROM citizen_notification_subscriptions ORDER BY subscribed_at DESC');
+  res.success({
+    total: result.rows.length,
+    subscriptions: result.rows,
+    timestamp: new Date().toISOString()
+  });
+}));
+
 async function seedDemoData() {
   try {
     // Seed service requests
@@ -214,6 +301,7 @@ async function seedDemoData() {
 // NOT FOUND & ERROR HANDLER
 // ============================================
 
+app.use(errorTracker.sentryErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

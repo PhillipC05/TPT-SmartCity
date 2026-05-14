@@ -16,8 +16,43 @@ pool.on('error', (err) => {
   process.exit(-1);
 });
 
+/**
+ * Tracked query function that records metrics if a metrics registry is provided
+ * @param {string} text - SQL query text
+ * @param {Array} params - Query parameters
+ * @param {Object} metrics - Optional metrics registry with dbQueryDuration and dbQueryTotal
+ * @param {string} queryName - Optional name for the query for metrics labeling
+ */
+async function query(text, params, metrics = null, queryName = 'unnamed') {
+  const start = process.hrtime.bigint();
+  try {
+    const result = await pool.query(text, params);
+    const durationNs = Number(process.hrtime.bigint() - start);
+    const durationSec = durationNs / 1e9;
+
+    if (metrics) {
+      metrics.dbQueryDuration.observe({ query_name: queryName }, durationSec);
+      metrics.dbQueryTotal.inc({ query_name: queryName, status: 'success' });
+      metrics.dbPoolSize.set(pool.totalCount);
+    }
+
+    return result;
+  } catch (err) {
+    const durationNs = Number(process.hrtime.bigint() - start);
+    const durationSec = durationNs / 1e9;
+
+    if (metrics) {
+      metrics.dbQueryDuration.observe({ query_name: queryName }, durationSec);
+      metrics.dbQueryTotal.inc({ query_name: queryName, status: 'error' });
+      metrics.dbPoolSize.set(pool.totalCount);
+    }
+
+    throw err;
+  }
+}
+
 module.exports = {
-  query: (text, params) => pool.query(text, params),
+  query: (text, params, metrics, queryName) => query(text, params, metrics, queryName),
   getClient: () => pool.connect(),
   pool
 };
