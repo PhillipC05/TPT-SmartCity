@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TPT Smart City - Public Utilities</title>
 <link href="./output.css" rel="stylesheet">
+    <script src="js/auth.js"></script>
 </head>
 <body class="bg-gray-900 text-white min-h-screen">
     <div class="container mx-auto p-6">
@@ -99,58 +100,94 @@
     </div>
 
     <script>
+        checkAuth();
+
         async function updateUtilitiesDashboard() {
+            // Gateway status (public endpoint)
             try {
-                // Check gateway status (mock)
+                await fetch('http://localhost:3000/api/status');
                 document.getElementById('gatewayStatus').textContent = 'Online';
                 document.getElementById('gatewayStatus').className = 'text-green-400';
-
-                // Water network data
-                const waterRes = await fetch('http://localhost:3003/api/water/network');
-                const waterData = await waterRes.json();
-                document.getElementById('waterStatus').textContent = 'Online';
-                document.getElementById('waterStatus').className = 'text-green-400';
-                
-                document.getElementById('waterPressure').textContent = waterData.pressure.toFixed(1) + ' bar';
-                document.getElementById('waterFlow').textContent = waterData.flowRate.toLocaleString() + ' L/s';
-                document.getElementById('waterQuality').textContent = waterData.qualityIndex.toFixed(1) + '%';
-                
-                updateWaterNetworkDisplay(waterData);
-
-                // Outages
-                const outagesRes = await fetch('http://localhost:3003/api/water/outages');
-                const outagesData = await outagesRes.json();
-                document.getElementById('activeOutages').textContent = outagesData.activeOutages;
-                updateOutagesDisplay(outagesData);
-
-                // Waste
-                const wasteRes = await fetch('http://localhost:3003/api/waste/collection');
-                const wasteData = await wasteRes.json();
-                updateWasteDisplay(wasteData);
-
-                // Lighting
-                const lightingRes = await fetch('http://localhost:3003/api/lighting/status');
-                const lightingData = await lightingRes.json();
-                updateLightingDisplay(lightingData);
-
-                // Billing
-                const billingRes = await fetch('http://localhost:3003/api/billing/overview');
-                const billingData = await billingRes.json();
-                updateBillingDisplay(billingData);
-
-                // Maintenance
-                const maintRes = await fetch('http://localhost:3003/api/maintenance/schedule');
-                const maintData = await maintRes.json();
-                updateMaintenanceDisplay(maintData);
-
-                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
-                
-            } catch (error) {
-                console.error('Dashboard update error:', error);
+            } catch (e) {
                 document.getElementById('gatewayStatus').textContent = 'Offline';
                 document.getElementById('gatewayStatus').className = 'text-red-400';
+            }
+
+            await Promise.allSettled([
+                loadWaterNetwork(),
+                loadOutages(),
+                loadWaste(),
+                loadLighting(),
+                loadBilling(),
+                loadMaintenance()
+            ]);
+
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+        }
+
+        async function loadWaterNetwork() {
+            try {
+                const waterData = await apiFetch('/api/water/network');
+                document.getElementById('waterStatus').textContent = 'Online';
+                document.getElementById('waterStatus').className = 'text-green-400';
+                document.getElementById('waterPressure').textContent = (waterData.pressure || 0).toFixed(1) + ' bar';
+                document.getElementById('waterFlow').textContent = (waterData.flowRate || 0).toLocaleString() + ' L/s';
+                document.getElementById('waterQuality').textContent = (waterData.qualityIndex || 0).toFixed(1) + '%';
+                updateWaterNetworkDisplay(waterData);
+            } catch (e) {
                 document.getElementById('waterStatus').textContent = 'Offline';
                 document.getElementById('waterStatus').className = 'text-red-400';
+                document.getElementById('waterPressure').textContent = '--';
+                document.getElementById('waterFlow').textContent = '--';
+                document.getElementById('waterQuality').textContent = '--';
+                document.getElementById('waterNetwork').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadOutages() {
+            try {
+                const outagesData = await apiFetch('/api/water/outages');
+                document.getElementById('activeOutages').textContent = outagesData.activeOutages || 0;
+                updateOutagesDisplay(outagesData);
+            } catch (e) {
+                document.getElementById('activeOutages').textContent = '--';
+                document.getElementById('outagesContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadWaste() {
+            try {
+                const wasteData = await apiFetch('/api/waste/collection');
+                updateWasteDisplay(wasteData);
+            } catch (e) {
+                document.getElementById('wasteContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadLighting() {
+            try {
+                const lightingData = await apiFetch('/api/lighting/status');
+                updateLightingDisplay(lightingData);
+            } catch (e) {
+                document.getElementById('lightingContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadBilling() {
+            try {
+                const billingData = await apiFetch('/api/billing/overview');
+                updateBillingDisplay(billingData);
+            } catch (e) {
+                document.getElementById('billingContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadMaintenance() {
+            try {
+                const maintData = await apiFetch('/api/maintenance/schedule');
+                updateMaintenanceDisplay(maintData);
+            } catch (e) {
+                document.getElementById('maintenanceContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
             }
         }
 

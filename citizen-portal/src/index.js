@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
 const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+const { createAuthMiddleware, authErrorHandler } = require('../../shared/middleware/auth');
 const { createHealthRoutes } = require('../../shared/health');
 const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
 const { initErrorTracking } = require('../../shared/errorTracking');
@@ -12,6 +13,9 @@ app.use(cors());
 app.use(express.json());
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// JWT Authentication (health/metrics/status endpoints are public)
+app.use(createAuthMiddleware());
 
 // Prometheus Metrics
 const metrics = createMetricsRegistry('citizen_portal');
@@ -115,6 +119,25 @@ const feedbackSchema = Joi.object({
   rating: Joi.number().integer().min(1).max(5).required(),
   comments: Joi.string().max(2000).optional().allow(null, '')
 });
+
+// Recent Feedback endpoint
+app.get('/api/citizen/feedback/recent', asyncHandler(async (req, res) => {
+  const { limit = 5 } = req.query;
+  const result = await query(`
+    SELECT id, category, rating, comments, submitted
+    FROM citizen_feedback
+    ORDER BY submitted DESC
+    LIMIT $1
+  `, [parseInt(limit)]);
+
+  const totalResult = await query('SELECT COUNT(*) as total FROM citizen_feedback');
+
+  res.success({
+    total: parseInt(totalResult.rows[0].total),
+    feedback: result.rows,
+    lastUpdate: new Date().toISOString()
+  });
+}));
 
 // Feedback Platform
 app.post('/api/citizen/feedback', validate('body', feedbackSchema), asyncHandler(async (req, res) => {
@@ -302,6 +325,7 @@ async function seedDemoData() {
 // ============================================
 
 app.use(errorTracker.sentryErrorHandler);
+app.use(authErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

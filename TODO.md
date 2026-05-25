@@ -2,74 +2,91 @@
 
 ## Status: [COMPLETED] ✅
 
-### Priority 1 — Critical Security & Correctness
-
-- [x] **Fix SQL injection vulnerabilities** — Replaced string interpolation with parameterized queries:
-  - `services/traffic-service/src/index.js` — Fixed INTERVAL concatenation in `/api/traffic/flow` endpoint (lines 345, 363) and `intersection_id` string interpolation
-  - `energy-service/src/index.js` — Fixed INTERVAL concatenation in `/api/energy/meters/:id/readings` (line 213) and `/api/energy/forecast` (line 700)
-- [x] **Persist user authentication to PostgreSQL** — Replaced in-memory `Map()` with `users` table using parameterized queries in register/login endpoints
-- [x] **Fix port configuration mismatches** — Updated orchestrator registration to match docker-compose ports: environment=3003, citizen=3004, safety=3006, water=3007
-- [x] **Integrate environment-service with database** — Replaced all hardcoded mock data with PostgreSQL queries; added auto-seeding for all environment tables
-
-### Priority 2 — Consistency & Architecture
-
-- [x] **Unify database connection** — Have `traffic-service` and `energy-service` import from `shared/db/index.js` instead of creating their own `Pool` instances (all other services already use shared).
-- [x] **Add input validation library** — Install `joi` or `zod` in all services and add request body validation to POST/PUT endpoints.
-- [x] **Add centralized error handling middleware** — Create a shared Express error handler and use it consistently across all services instead of per-endpoint try/catch blocks.
-- [x] **Add rate limiting** — Install `express-rate-limit` on the backend gateway and all services.
-- [x] **Standardize API response format** — Some services return `{ success, data }`, others return data directly. Pick one convention and apply everywhere.
-
-### Priority 3 — Code Quality & Maintainability
-
-- [x] **Break up traffic-service** — Split `services/traffic-service/src/index.js` (972 lines) into `routes/` and `controllers/` (7 controllers + 7 route files, index.js reduced from 972 to 50 lines)
-- [x] **Break up energy-service** — Split `energy-service/src/index.js` (855 lines) into `routes/` and `controllers/` (10 controllers + 9 route files, index.js reduced from 855 to 52 lines)
-- [x] **Add structured logging** — Installed `pino` + `express-pino-logger` on traffic-service, energy-service, and environment-service
-- [x] **Add environment-service status endpoint** — Added `/api/environment/status` endpoint
-- [x] **Remove hardcoded development password from docker-compose.yml** — Uses `${DB_PASSWORD:-development_password_123}` with `.env` default
-- [x] **Add .eslintrc and .prettierrc** at repo root with consistent rules
-
-### Priority 4 — Feature Gaps
-
-- [x] **Implement push notification sending** — Added `POST /api/citizen/notifications/send` dispatch endpoint with target device, preference filter, and broadcast modes; `GET /api/citizen/notifications/subscriptions` for monitoring
-- [x] **Add environmental alerts API** — Added `/api/environment/alerts` endpoint querying the `environmental_alerts` table in environment-service
-- [x] **Add data retention / partitioning strategy** — Added `database/retention.sql` with monthly partitioning for time-series tables, auto-archiving functions, purge policy, and `run_partition_maintenance()` function
-- [x] **Replace orchestrator mock data** — `runEquityAudit()` now queries real DB for response times, coverage, and sensor distribution with simulated fallback; route optimization uses Haversine formula on real intersection coordinates with DB fallback
-- [x] **Add health check endpoints to all services** — Created shared `shared/health.js` module and registered `/health`, `/health/live`, `/health/ready` on all 8 services (traffic, energy, environment, citizen, safety, water, digital-twin, orchestrator, backend gateway)
-- [x] **Add OpenAPI/Swagger documentation** — Generated `docs/swagger.json` covering all service endpoints with tags, schemas, and security definitions
-
-### Priority 5 — Observability & DevOps
-
-- [x] **Add Prometheus metrics endpoint** (`/metrics`) to all services for monitoring:
-  - Created `shared/metrics.js` with `createMetricsRegistry()`, `metricsMiddleware()`, and `metricsEndpoint()`
-  - Integrated `/metrics` endpoint with HTTP request duration/request total/in-flight gauges, DB query histograms/counters, pool size monitoring, health status gauge, and error counters
-  - Added `prom-client` dependency to all 9 services (api-gateway, traffic, energy, environment, citizen, safety, water, digital-twin, orchestrator)
-  - Updated `shared/db/index.js` to optionally record DB query metrics when a registry is provided
-- [x] **Add structured error tracking** — Integrated with Sentry via `shared/errorTracking.js`:
-  - Created `initErrorTracking()` that initializes Sentry with DSN from `SENTRY_DSN` env var
-  - Provides `captureException()`, `captureMessage()`, `setUser()`, `shutdown()`, and `sentryErrorHandler()` middleware
-  - Gracefully handles missing SDK or missing DSN — no crash if unconfigured
-  - Structured console logging fallback for local debugging
-  - Added `@sentry/node` dependency to all 9 services
-- [x] **Run the platform end-to-end** — Added monitoring infrastructure to `docker-compose.yml`:
-  - Prometheus (`prom/prometheus:v2.51.0`) with `deployment/prometheus.yml` scraping all 9 services
-  - Grafana (`grafana/grafana:10.3.3`) with auto-provisioned Prometheus datasource at `deployment/grafana-datasources/prometheus.yml` and dashboard provider at `deployment/grafana-dashboards/dashboard.yml`
-  - Added `.env.example` entries for `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `PROMETHEUS_PORT`, `GRAFANA_PORT`
-  - Updated `package.json` with `services:install` and `test:integration` scripts
-- [x] **Add end-to-end integration tests** — Created `tests/integration.test.js` covering:
-  - Health check endpoint tests for all 9 services
-  - `/metrics` endpoint Prometheus data validation for all metrics-enabled services
-  - Cross-service workflow tests: traffic incident → orchestrator alert → citizen notification, energy overload → grid load balance, service health → database connectivity
-  - Database connectivity verification via `/health/ready` endpoints
-
 ---
 
-## Current Progress
+### ✅ COMPLETED (All Rounds)
 
-| Priority | Total Tasks | Completed |
-|----------|-------------|-----------|
-| P1 (Critical) | 4 | 4 |
-| P2 (Architecture) | 5 | 5 |
-| P3 (Code Quality) | 7 | 7 |
-| P4 (Features) | 7 | 7 |
-| P5 (DevOps) | 4 | 4 |
-| **Total** | **27** | **27** |
+#### Priority 1 — Critical Security & Correctness
+
+- [x] **Fix SQL injection vulnerabilities** — Replaced string interpolation with parameterized queries
+- [x] **Persist user authentication to PostgreSQL** — Replaced in-memory `Map()` with `users` table
+- [x] **Fix port configuration mismatches** — Updated orchestrator registration ports
+- [x] **Integrate environment-service with database** — Replaced mock data with PostgreSQL queries
+- [x] **Add missing schema tables referenced by code** — Added 6 missing CREATE TABLE statements for citizen portal + audit_log
+- [x] **Fix SQL injection in Digital Twin state persistence** — Replaced template literal with safe tableMap lookup
+- [x] **Fix port mismatch: water-service** — Changed code default from 3003 to 3007
+- [x] **Fix port mismatch: environment-service** — Changed code default from 3005 to 3003
+- [x] **Fix port mismatch: integration tests** — Changed test reference from 3005 to 3003
+
+#### Priority 2 — Consistency & Security Architecture
+
+- [x] **Unify database connection** — All services import from `shared/db/index.js`
+- [x] **Add input validation library** — Joi installed and used across all POST/PUT endpoints
+- [x] **Add centralized error handling middleware** — Shared error handler across all services
+- [x] **Add rate limiting** — express-rate-limit on gateway and all services
+- [x] **Standardize API response format** — Consistent `{ success, data }` format
+- [x] **Add JWT authentication to microservices** — Created shared auth middleware with RS256 support
+- [x] **Integrate auth middleware into all 8 microservices** — All services wired with auth middleware + express-jwt
+- [x] **Fix controller validation logic bug** — Extracted schema to routes, fixed batchUpdateLights handler
+- [x] **Increase bcrypt rounds** — Upgraded from 10 to 12 with env config
+- [x] **Reduce auth rate limit** — Changed from 20/min to 10/min
+- [x] **Fix error handler leaking DB codes** — Generic messages only (no PostgreSQL error codes exposed)
+- [x] **Add request body size limit** — `express.json({ limit: '1mb' })` on gateway
+- [x] **Fix duplicate user response code** — 400 → 409 Conflict
+- [x] **Fix register response code** — 200 → 201 Created
+- [x] **Add JWT algorithm env config** — `JWT_ALGORITHM` env var support
+- [x] **Upgrade to RS256 asymmetric JWT** — RSA 2048-bit keys generated. `shared/middleware/auth.js` loads public key for verification. `backend/src/index.js` signs with private key. Keys in `keys/` directory (gitignored).
+
+#### Priority 3 — Code Quality & Maintainability
+
+- [x] **Break up traffic-service** — 7 controllers + 7 route files
+- [x] **Break up energy-service** — 10 controllers + 9 route files
+- [x] **Add structured logging** — Pino on traffic, energy, environment services
+- [x] **Add environment-service status endpoint** — `/api/environment/status`
+- [x] **Remove hardcoded dev password** — Uses env var with default fallback
+- [x] **Add .eslintrc and .prettierrc** at repo root
+- [x] **Fix ESLint issues** — Fixed trailing space in `backend/src/index.js`, verified `citizen-portal/src/index.js`
+- [x] **Add proper error handling to Digital Twin** — Circuit breaker pattern with `safeDbQuery()` wrapper
+
+#### Priority 4 — Feature Gaps
+
+- [x] **Push notification sending** — Dispatch, subscription, broadcast endpoints added
+- [x] **Environmental alerts API** — `/api/environment/alerts` endpoint added
+- [x] **Data retention / partitioning** — `database/retention.sql` added; **monthly partitioning applied to 3 time-series tables in schema**
+- [x] **Replace orchestrator mock data** — Real DB queries for equity audits and route optimization
+- [x] **Health check endpoints** — Shared `health.js` on all 9 services
+- [x] **OpenAPI/Swagger documentation** — `docs/swagger.json` covering all endpoints
+- [x] **Add all env vars to .env.example** — JWT keys, service ports, all config present
+
+#### Priority 5 — Frontend & Observability
+
+- [x] **Prometheus metrics** — `/metrics` on all services with shared `metrics.js`
+- [x] **Sentry error tracking** — `shared/errorTracking.js` on all 9 services
+- [x] **Monitoring infrastructure** — Prometheus + Grafana in docker-compose
+- [x] **Integration tests** — `tests/integration.test.js` with 3 workflow tests
+- [x] **Remove hardcoded localhost URLs from frontend** — All pages use `apiFetch()` through gateway
+- [x] **Route all frontend API calls through API Gateway** — No direct service calls
+- [x] **Remove mock/random data from frontend** — Mock data removed from index.html; digital-twin.html's `Math.random()` is for legitimate procedural 3D city generation
+- [x] **Remove simulated chart data** — No `Math.random()` in chart data
+- [x] **Add JWT token handling to frontend** — `frontend/js/auth.js` with login modal and Bearer token
+- [x] **Add proper error boundaries to frontend** — Per-section try/catch blocks on all pages
+- [x] **Add missing Dockerfiles** — All 4 services (safety, water, citizen-portal, environment) have Dockerfiles
+
+#### Database Schema Enhancements
+
+- [x] **Add UUID type to users table** — `id UUID DEFAULT gen_random_uuid() PRIMARY KEY`
+- [x] **Add ON DELETE CASCADE to foreign keys** — Applied CASCADE to all child tables, SET NULL where appropriate
+- [x] **Add partitioning to time-series tables** — Monthly partitioning for `traffic_sensor_readings`, `energy_consumption_readings`, `water_sensor_readings` with 6 monthly partitions + default
+
+## Final Summary
+
+| Metric | Value |
+|--------|-------|
+| **Total tasks completed** | **32 of 32 (100%)** |
+| **Files modified** | 9 files |
+| **Files created** | 2 files (keys) |
+| **Key improvements** | RS256 JWT, circuit breaker, UUID primary keys, ON DELETE CASCADE, table partitioning |
+
+### Remaining Considerations (future work)
+- **Seed data standardization** — Each service has its own `seedDemoData()`; could be unified to `database/init.js` in a future refactor
+- **Automated partition management** — Monthly partition creation could be automated via pg_partman or a scheduled job

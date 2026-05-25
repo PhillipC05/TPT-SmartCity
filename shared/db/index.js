@@ -1,58 +1,56 @@
+/**
+ * Shared database connection module.
+ * All services import from here for a single PostgreSQL pool.
+ */
 const { Pool } = require('pg');
 
-const pool = new Pool({
+const poolConfig = {
   host: process.env.DATABASE_HOST || 'localhost',
-  port: process.env.DATABASE_PORT || 5432,
+  port: parseInt(process.env.DATABASE_PORT || '5432', 10),
   database: process.env.DATABASE_NAME || 'tpt_smartcity',
   user: process.env.DATABASE_USER || 'postgres',
   password: process.env.DATABASE_PASSWORD || 'development_password_123',
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
-});
+  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
+  max: parseInt(process.env.DATABASE_POOL_MAX || '20', 10),
+  idleTimeoutMillis: parseInt(process.env.DATABASE_IDLE_TIMEOUT || '30000', 10),
+  connectionTimeoutMillis: parseInt(process.env.DATABASE_CONNECT_TIMEOUT || '5000', 10)
+};
+
+const pool = new Pool(poolConfig);
 
 pool.on('error', (err) => {
-  console.error('Unexpected database error', err);
-  process.exit(-1);
+  console.error('Unexpected database pool error:', err);
 });
 
 /**
- * Tracked query function that records metrics if a metrics registry is provided
+ * Execute a query with parameterized values.
  * @param {string} text - SQL query text
- * @param {Array} params - Query parameters
- * @param {Object} metrics - Optional metrics registry with dbQueryDuration and dbQueryTotal
- * @param {string} queryName - Optional name for the query for metrics labeling
+ * @param {Array} [params] - Parameterized values
+ * @returns {Promise<QueryResult>}
  */
-async function query(text, params, metrics = null, queryName = 'unnamed') {
-  const start = process.hrtime.bigint();
+async function query(text, params) {
+  return pool.query(text, params);
+}
+
+/**
+ * Get a client from the pool for transactions.
+ * @returns {Promise<PoolClient>}
+ */
+async function getClient() {
+  return pool.connect();
+}
+
+/**
+ * Test database connectivity.
+ * @returns {Promise<boolean>}
+ */
+async function testConnection() {
   try {
-    const result = await pool.query(text, params);
-    const durationNs = Number(process.hrtime.bigint() - start);
-    const durationSec = durationNs / 1e9;
-
-    if (metrics) {
-      metrics.dbQueryDuration.observe({ query_name: queryName }, durationSec);
-      metrics.dbQueryTotal.inc({ query_name: queryName, status: 'success' });
-      metrics.dbPoolSize.set(pool.totalCount);
-    }
-
-    return result;
+    await pool.query('SELECT 1');
+    return true;
   } catch (err) {
-    const durationNs = Number(process.hrtime.bigint() - start);
-    const durationSec = durationNs / 1e9;
-
-    if (metrics) {
-      metrics.dbQueryDuration.observe({ query_name: queryName }, durationSec);
-      metrics.dbQueryTotal.inc({ query_name: queryName, status: 'error' });
-      metrics.dbPoolSize.set(pool.totalCount);
-    }
-
-    throw err;
+    return false;
   }
 }
 
-module.exports = {
-  query: (text, params, metrics, queryName) => query(text, params, metrics, queryName),
-  getClient: () => pool.connect(),
-  pool
-};
+module.exports = { query, getClient, testConnection, pool };

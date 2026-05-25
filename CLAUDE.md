@@ -47,8 +47,9 @@ Redis (6379, optional) — Caching and real-time state
 3. **Service Communication** — Services emit events to orchestrator via `/api/event` endpoint; orchestrator coordinates responses. No message queue; real-time updates via REST/WebSocket.
 
 4. **Shared Utilities Pattern** — All services import from `shared/`:
-   - `db/index.js` — PostgreSQL connection pool (parameterized queries, optional metrics)
+   - `db/index.js` — PostgreSQL connection pool; exports `query(text, params)`, `getClient()`, `testConnection()`. Pool config (size, timeouts, SSL) is fully driven by env vars. No metrics params on `query()` — services use `shared/metrics.js` independently.
    - `middleware/` — Error handling, rate limiting, input validation (Joi), response formatting
+   - `middleware/auth.js` — JWT authentication middleware (`createAuthMiddleware()`, `authErrorHandler()`, `requireRole()`). Supports RS256 (default) and HS256. Loads RSA public key from `keys/public.pem` for verification; falls back to HS256 if key missing.
    - `health.js` — `/health`, `/health/live`, `/health/ready` endpoints (Kubernetes-compatible)
    - `metrics.js` — Prometheus metrics (HTTP, DB query duration/counts, custom gauges)
    - `errorTracking.js` — Sentry integration (graceful fallback if DSN missing)
@@ -91,19 +92,33 @@ tpt-smart-city/
 │
 ├── shared/                   # Shared utilities
 │   ├── db/index.js           # PostgreSQL pool + query wrapper
-│   ├── middleware/           # Error handling, validation, rate limiting
+│   ├── middleware/
+│   │   ├── index.js          # Error handling, validation, rate limiting
+│   │   └── auth.js           # JWT auth middleware (RS256/HS256)
 │   ├── health.js             # Health check endpoints
 │   ├── metrics.js            # Prometheus registry
 │   └── errorTracking.js      # Sentry integration
 │
 ├── database/                 # Database initialization
-│   ├── schema.sql            # PostgreSQL schema
+│   ├── schema.sql            # PostgreSQL schema (UUID PKs, CASCADE, partitioned tables)
 │   ├── retention.sql         # Partitioning & retention policies
 │   └── init.js               # Seed data
 │
+├── frontend/
+│   ├── js/
+│   │   └── auth.js           # Shared auth: apiFetch(), login modal, token storage
+│   └── *.html                # Per-service dashboards
+│
+├── keys/                     # RSA key pair for JWT (gitignored)
+│   ├── private.pem           # Used by gateway to sign tokens
+│   └── public.pem            # Used by all services to verify tokens
+│
+├── docs/
+│   └── swagger.json          # OpenAPI 3.0 spec covering all service endpoints
+│
 ├── docker-compose.yml        # Full stack: postgres, redis, 9 services, prometheus, grafana
 ├── package.json              # Root workspace config
-└── docs/                     # ARCHITECTURE.md, DATABASE_SCHEMA.md, etc.
+└── .env.example              # All env vars with defaults
 ```
 
 ---
@@ -267,6 +282,11 @@ res.created({ event: {...}, message: 'Created' });
 - **Citizen:** citizen_service_requests, citizen_announcements, notifications
 - **Digital Twin:** digital_twin_buildings, digital_twin_infrastructure, digital_twin_sensor_sync
 
+**Schema conventions:**
+- All primary keys are `UUID DEFAULT gen_random_uuid()`
+- Child table foreign keys use `ON DELETE CASCADE` (or `SET NULL` where appropriate)
+- High-volume time-series tables (`traffic_sensor_readings`, `energy_consumption_readings`, `water_sensor_readings`) use monthly range partitioning with 6 pre-created partitions and a default partition. See `database/retention.sql` for partition management.
+
 **SQL Injection Prevention:** All queries use parameterized statements:
 
 ```javascript
@@ -307,6 +327,19 @@ If `SENTRY_DSN` is set in .env, errors are sent to Sentry. Otherwise, console lo
 ---
 
 ## Common Tasks
+
+### Add JWT Auth to a Service
+
+```javascript
+const { createAuthMiddleware, authErrorHandler, requireRole } = require('../../../shared/middleware/auth');
+
+// In index.js — apply before routes, after health/metrics
+app.use(createAuthMiddleware({ additionalPublicPaths: ['/api/my-service/status'] }));
+app.use(authErrorHandler);
+
+// Role-based route guard
+router.delete('/resource/:id', requireRole(['admin', 'operator']), controller.delete);
+```
 
 ### Add Input Validation
 
@@ -397,20 +430,34 @@ npm run test:integration
 - **SQL Safety:** All queries use $1, $2 placeholders
 - **Error Handling:** Wrap async handlers with `asyncHandler()`
 - **Input Validation:** Use Joi schemas on POST/PUT endpoints
-- **Database Access:** Import from `shared/db/index.js`
+- **Database Access:** Import `{ query, getClient, testConnection }` from `shared/db/index.js`. `query(text, params)` — no metrics args.
 - **Middleware:** Import from `shared/middleware/index.js`
+- **Auth:** Import `{ createAuthMiddleware, authErrorHandler, requireRole }` from `shared/middleware/auth.js`
 - **Responses:** Use `res.success()`, `res.created()`, or throw errors
+- **Logging:** Pino structured logging on traffic, energy, environment services; other services use `console`
 
 ---
 
 ## Environment Variables
 
-Key settings in .env:
+Key settings in .env (see `.env.example` for the full list):
 
 ```bash
 # Ports (default shown)
 API_GATEWAY_PORT=3000
 FRONTEND_PORT=8080
+TRAFFIC_SERVICE_PORT=3001
+ENERGY_SERVICE_PORT=3002
+ENVIRONMENT_SERVICE_PORT=3003
+CITIZEN_SERVICE_PORT=3004
+SAFETY_SERVICE_PORT=3006
+WATER_SERVICE_PORT=3007
+DIGITAL_TWIN_PORT=3008
+ORCHESTRATOR_PORT=3009
+
+# Service URLs (override for Docker/remote)
+TRAFFIC_SERVICE_URL=http://localhost:3001
+# ... (same pattern for all services)
 
 # Database
 DATABASE_HOST=localhost
@@ -418,14 +465,34 @@ DATABASE_PORT=5432
 DATABASE_NAME=tpt_smartcity
 DATABASE_USER=postgres
 DATABASE_PASSWORD=development_password_123
+DATABASE_SSL=false
+DATABASE_POOL_MAX=20
+DATABASE_IDLE_TIMEOUT=30000
+DATABASE_CONNECT_TIMEOUT=5000
 
-# Security
-JWT_SECRET=your_secure_key_here
+# Security — JWT
+JWT_SECRET=your_secure_key_here        # HS256 fallback only
+JWT_ALGORITHM=RS256                    # RS256 (default) or HS256
+JWT_PRIVATE_KEY_PATH=./keys/private.pem
+JWT_PUBLIC_KEY_PATH=./keys/public.pem
+BCRYPT_ROUNDS=12
 
 # Observability
 SENTRY_DSN=                    # Leave blank to disable
 SENTRY_TRACES_SAMPLE_RATE=0.1
 ```
+
+### RSA Key Generation
+
+RS256 is the default JWT algorithm. Generate keys before first run:
+
+```bash
+mkdir keys
+openssl genrsa -out keys/private.pem 2048
+openssl rsa -in keys/private.pem -pubout -out keys/public.pem
+```
+
+The `keys/` directory is gitignored. Services only need `public.pem`; the gateway uses `private.pem` to sign tokens.
 
 ---
 

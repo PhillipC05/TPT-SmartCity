@@ -4,6 +4,7 @@ const pino = require('pino');
 const expressPino = require('express-pino-logger');
 const { query } = require('../../shared/db');
 const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+const { createAuthMiddleware, authErrorHandler } = require('../../shared/middleware/auth');
 const { createHealthRoutes } = require('../../shared/health');
 const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
 const { initErrorTracking } = require('../../shared/errorTracking');
@@ -18,6 +19,9 @@ app.use(express.json());
 app.use(expressLogger);
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// JWT Authentication (health/metrics/status endpoints are public)
+app.use(createAuthMiddleware());
 
 // Prometheus Metrics
 const metrics = createMetricsRegistry('environment_service');
@@ -385,10 +389,11 @@ async function seedDemoData() {
 // ============================================
 
 app.use(errorTracker.sentryErrorHandler);
+app.use(authErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 3005;
+const PORT = process.env.PORT || 3003;
 
 app.listen(PORT, async () => {
   console.log(`🌍 Environment Monitoring Service running on port ${PORT}`);

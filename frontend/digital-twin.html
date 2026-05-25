@@ -7,6 +7,7 @@
 <link href="./output.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="js/auth.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: system-ui, -apple-system, sans-serif; background: #0a0a0f; }
@@ -62,6 +63,7 @@
     </div>
 
     <script>
+        checkAuth();
         let scene, camera, renderer, cityGroup;
         const socket = io('http://localhost:3008');
 
@@ -171,16 +173,38 @@
             document.getElementById('entity-count').textContent = Object.keys(state.buildings || {}).length + Object.keys(state.sensors || {}).length;
         });
 
-        socket.on('state-update', (update) => {
-            // Update UI metrics
-            if (update.type === 'sensors') {
-                document.getElementById('traffic-flow').textContent = Math.round(Math.random() * 100) + '%';
-                document.getElementById('grid-load').textContent = Math.round(40 + Math.random() * 50) + '%';
-                document.getElementById('water-pressure').textContent = Math.round(60 + Math.random() * 35) + '%';
-            }
+        socket.on('state-update', () => {
+            refreshLiveMetrics();
         });
 
+        async function refreshLiveMetrics() {
+            try {
+                const trafficData = await apiFetch('/api/traffic/flow');
+                const congestion = trafficData.congestionLevel || '';
+                const flow = congestion === 'low' ? 90 : congestion === 'medium' ? 60 : congestion === 'high' ? 30 : '--';
+                document.getElementById('traffic-flow').textContent = flow + (flow !== '--' ? '%' : '');
+            } catch (e) {}
+
+            try {
+                const gridData = await apiFetch('/api/energy/grid/load');
+                document.getElementById('grid-load').textContent = (gridData.currentLoad || '--') + '%';
+            } catch (e) {}
+
+            try {
+                const waterData = await apiFetch('/api/water/network');
+                const pressurePct = waterData.pressure ? Math.min(Math.round((waterData.pressure / 6) * 100), 100) : '--';
+                document.getElementById('water-pressure').textContent = pressurePct + (pressurePct !== '--' ? '%' : '');
+            } catch (e) {}
+
+            try {
+                const envData = await apiFetch('/api/environment/air-quality');
+                document.getElementById('air-quality').textContent = envData.cityWideStatus || '--';
+            } catch (e) {}
+        }
+
         initThreeJS();
+        refreshLiveMetrics();
+        setInterval(refreshLiveMetrics, 30000);
     </script>
 </body>
 </html>

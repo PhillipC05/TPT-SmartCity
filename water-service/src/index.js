@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { query } = require('../../shared/db');
 const { asyncHandler, errorHandler, notFoundHandler, responseMiddleware, standardLimiter, validate, Joi } = require('../../shared/middleware');
+const { createAuthMiddleware, authErrorHandler } = require('../../shared/middleware/auth');
 const { createHealthRoutes } = require('../../shared/health');
 const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
 const { initErrorTracking } = require('../../shared/errorTracking');
@@ -12,6 +13,9 @@ app.use(cors());
 app.use(express.json());
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// JWT Authentication (health/metrics/status endpoints are public)
+app.use(createAuthMiddleware());
 
 // Prometheus Metrics
 const metrics = createMetricsRegistry('water_service');
@@ -284,10 +288,11 @@ async function seedDemoData() {
 // ============================================
 
 app.use(errorTracker.sentryErrorHandler);
+app.use(authErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 3003;
+const PORT = process.env.PORT || 3007;
 
 app.listen(PORT, async () => {
   console.log(`💧 Water & Utility Service running on port ${PORT}`);

@@ -8,7 +8,7 @@ const SERVICES = [
   { name: 'api-gateway', url: 'http://localhost:3000/health', healthPath: '/health' },
   { name: 'traffic-service', url: 'http://localhost:3001/health', healthPath: '/health' },
   { name: 'energy-service', url: 'http://localhost:3002/health', healthPath: '/health' },
-  { name: 'environment-service', url: 'http://localhost:3005/health', healthPath: '/health' },
+  { name: 'environment-service', url: 'http://localhost:3003/health', healthPath: '/health' },
   { name: 'citizen-portal', url: 'http://localhost:3004/health', healthPath: '/health' },
   { name: 'safety-service', url: 'http://localhost:3006/health', healthPath: '/health' },
   { name: 'water-service', url: 'http://localhost:3007/health', healthPath: '/health' },

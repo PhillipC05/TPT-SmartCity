@@ -1,5 +1,5 @@
 const { query } = require('../../../shared/db');
-const { asyncHandler, validate, Joi } = require('../../../shared/middleware');
+const { asyncHandler } = require('../../../shared/middleware');
 
 const getIntersections = asyncHandler(async (req, res) => {
   const result = await query(`
@@ -37,12 +37,7 @@ const getIntersectionById = asyncHandler(async (req, res) => {
   res.success(result.rows[0]);
 });
 
-const batchLightSchema = Joi.object({
-  pattern: Joi.string().valid('all_red', 'emergency', 'pedestrian').required(),
-  duration: Joi.number().integer().min(1).max(600).optional()
-});
-
-const batchUpdateLights = validate('body', batchLightSchema, asyncHandler(async (req, res) => {
+const batchUpdateLights = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { pattern, duration } = req.body;
 
@@ -73,6 +68,6 @@ const batchUpdateLights = validate('body', batchLightSchema, asyncHandler(async 
   }
 
   res.success({ message: `Intersection ${id} set to ${pattern} pattern` });
-}));
+});
 
 module.exports = { getIntersections, getIntersectionById, batchUpdateLights };

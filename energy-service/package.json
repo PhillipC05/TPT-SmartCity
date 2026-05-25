@@ -12,6 +12,7 @@
     "express": "^4.19.2",
     "express-pino-logger": "^4.0.0",
     "express-rate-limit": "^7.5.1",
+    "express-jwt": "^8.5.1",
     "joi": "^17.13.3",
     "pg": "^8.12.0",
     "pino": "^8.19.0",

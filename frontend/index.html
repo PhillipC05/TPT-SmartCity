@@ -6,6 +6,7 @@
     <title>TPT Smart City - Main Dashboard</title>
 <link href="./output.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/auth.js"></script>
     <style>
         .module-card { transition: transform 0.2s, box-shadow 0.2s; }
         .module-card:hover { transform: translateY(-4px); box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
@@ -16,7 +17,7 @@
         <header class="mb-8 text-center">
             <h1 class="text-4xl font-bold text-blue-400">🏙️ TPT Smart City Platform</h1>
             <p class="text-gray-400 mt-2">Enterprise-grade smart city management system</p>
-            <a href="http://localhost:8080" class="text-blue-400 text-sm mt-2 inline-block">← Back to Main Dashboard</a>
+            <button onclick="logout()" class="text-gray-400 text-sm mt-2 inline-block hover:text-white">Sign Out</button>
         </header>
         
         <!-- System Status Bar -->
@@ -128,6 +129,8 @@
     </div>
 
     <script>
+        checkAuth();
+
         async function checkSystemStatus() {
             try {
                 const res = await fetch('http://localhost:3000/api/status');
@@ -139,56 +142,75 @@
                 document.getElementById('gatewayStatus').className = 'text-red-400';
             }
         }
-        
+
         async function loadOverview() {
+            let totalSensors = 0;
+            let totalAlerts = 0;
+
             try {
-                const incidentRes = await fetch('http://localhost:3001/api/traffic/incidents');
-                const incidentData = await incidentRes.json();
-                document.getElementById('incidentCount').textContent = incidentData.incidents?.length || 0;
+                const incidentData = await apiFetch('/api/traffic/incidents');
+                const incidents = incidentData.incidents || [];
+                document.getElementById('incidentCount').textContent = incidents.length;
+                totalAlerts += incidents.length;
             } catch (e) {
-                document.getElementById('incidentCount').textContent = '0';
+                document.getElementById('incidentCount').textContent = '--';
             }
-            
+
             try {
-                const requestRes = await fetch('http://localhost:3004/api/citizen/requests');
-                const requestData = await requestRes.json();
+                const requestData = await apiFetch('/api/citizen/requests');
                 document.getElementById('requestCount').textContent = requestData.openRequests || 0;
             } catch (e) {
-                document.getElementById('requestCount').textContent = '0';
+                document.getElementById('requestCount').textContent = '--';
             }
-            
-            document.getElementById('sensorCount').textContent = Math.floor(Math.random() * 500) + 200;
-            document.getElementById('alertCount').textContent = Math.floor(Math.random() * 10);
+
+            try {
+                const envData = await apiFetch('/api/environment/alerts');
+                totalAlerts += envData.activeAlerts || 0;
+            } catch (e) {}
+
+            try {
+                const trafficData = await apiFetch('/api/traffic/sensors');
+                totalSensors += trafficData.totalSensors || 0;
+            } catch (e) {}
+
+            try {
+                const envSensors = await apiFetch('/api/environment/air-quality');
+                totalSensors += envSensors.activeSensors || 0;
+            } catch (e) {}
+
+            document.getElementById('alertCount').textContent = totalAlerts;
+            document.getElementById('sensorCount').textContent = totalSensors || '--';
             document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
-            
+
             loadActivityLog();
         }
-        
-        function loadActivityLog() {
-            const activities = [
-                { time: new Date(), message: 'Traffic signal #A12 updated to green', type: 'traffic' },
-                { time: new Date(Date.now() - 60000), message: 'New service request #SR-245 created', type: 'citizen' },
-                { time: new Date(Date.now() - 120000), message: 'Grid load at 78% capacity', type: 'energy' },
-                { time: new Date(Date.now() - 180000), message: 'Water leak detected Zone B-3', type: 'utility' }
-            ];
-            
+
+        async function loadActivityLog() {
             const container = document.getElementById('activityLog');
-            container.innerHTML = activities.map(a => `
-                <div class="flex justify-between text-sm bg-gray-700 rounded p-2">
-                    <span>${a.message}</span>
-                    <span class="text-gray-400">${new Date(a.time).toLocaleTimeString()}</span>
-                </div>
-            `).join('');
+            try {
+                const updates = await apiFetch('/api/citizen/status-updates');
+                if (updates.updates && updates.updates.length > 0) {
+                    container.innerHTML = updates.updates.map(u => `
+                        <div class="flex justify-between text-sm bg-gray-700 rounded p-2">
+                            <span>${u.message}</span>
+                            <span class="text-gray-400">${new Date(u.time).toLocaleTimeString()}</span>
+                        </div>
+                    `).join('');
+                    return;
+                }
+            } catch (e) {}
+
+            container.innerHTML = '<div class="text-gray-400 text-sm p-2">No recent activity</div>';
         }
-        
+
         function openTrafficControl() { window.location.href = 'traffic.html'; }
         function openEnergyControl() { window.location.href = 'energy.html'; }
         function openUtilityControl() { window.location.href = 'utilities.html'; }
         function openAdminPanel() { window.location.href = 'citizen.html'; }
-        
+
         checkSystemStatus();
         loadOverview();
-        setInterval(loadOverview, 5000);
+        setInterval(loadOverview, 30000);
     </script>
 </body>
 </html>

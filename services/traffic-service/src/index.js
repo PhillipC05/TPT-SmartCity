@@ -3,6 +3,7 @@ const cors = require('cors');
 const pino = require('pino');
 const expressPino = require('express-pino-logger');
 const { errorHandler, notFoundHandler, responseMiddleware, standardLimiter } = require('../../shared/middleware');
+const { createAuthMiddleware, authErrorHandler } = require('../../shared/middleware/auth');
 const { createHealthRoutes } = require('../../shared/health');
 const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
 const { initErrorTracking } = require('../../shared/errorTracking');
@@ -16,6 +17,9 @@ app.use(express.json());
 app.use(expressLogger);
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// JWT Authentication (health/metrics/status endpoints are public)
+app.use(createAuthMiddleware());
 
 // Prometheus Metrics
 const metrics = createMetricsRegistry('traffic_service');
@@ -57,6 +61,7 @@ app.use('/api/traffic', require('./routes/flow'));
 // NOT FOUND & ERROR HANDLER
 // ============================================
 app.use(errorTracker.sentryErrorHandler);
+app.use(authErrorHandler);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

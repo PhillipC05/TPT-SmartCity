@@ -7,7 +7,7 @@
 
 -- Users table for authentication
 CREATE TABLE IF NOT EXISTS users (
-    id VARCHAR(50) PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
     name VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS intersections (
 -- Traffic lights table
 CREATE TABLE IF NOT EXISTS traffic_lights (
     id VARCHAR(50) PRIMARY KEY,
-    intersection_id VARCHAR(50) REFERENCES intersections(id),
+    intersection_id VARCHAR(50) REFERENCES intersections(id) ON DELETE CASCADE,
     direction VARCHAR(50) NOT NULL, -- north, south, east, west, pedestrian
     current_state VARCHAR(20) NOT NULL DEFAULT 'red', -- red, yellow, green, flashing
     timer_seconds INT DEFAULT 30,
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS traffic_lights (
 -- Traffic light state history (for analytics)
 CREATE TABLE IF NOT EXISTS traffic_light_history (
     id SERIAL PRIMARY KEY,
-    light_id VARCHAR(50) REFERENCES traffic_lights(id),
+    light_id VARCHAR(50) REFERENCES traffic_lights(id) ON DELETE CASCADE,
     state VARCHAR(20) NOT NULL,
     duration_seconds INT,
     changed_at TIMESTAMP DEFAULT NOW()
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS traffic_light_history (
 -- Traffic sensors table
 CREATE TABLE IF NOT EXISTS traffic_sensors (
     id VARCHAR(50) PRIMARY KEY,
-    intersection_id VARCHAR(50) REFERENCES intersections(id),
+    intersection_id VARCHAR(50) REFERENCES intersections(id) ON DELETE CASCADE,
     type VARCHAR(50) NOT NULL, -- vehicle, pedestrian, bicycle
     latitude DECIMAL(10, 8),
     longitude DECIMAL(11, 8),
@@ -69,20 +69,36 @@ CREATE TABLE IF NOT EXISTS traffic_sensors (
     last_reading TIMESTAMP
 );
 
--- Traffic sensor readings table
+-- Traffic sensor readings table (partitioned by month)
 CREATE TABLE IF NOT EXISTS traffic_sensor_readings (
-    id SERIAL PRIMARY KEY,
-    sensor_id VARCHAR(50) REFERENCES traffic_sensors(id),
+    id SERIAL,
+    sensor_id VARCHAR(50) REFERENCES traffic_sensors(id) ON DELETE CASCADE,
     vehicle_count INT DEFAULT 0,
     average_speed DECIMAL(5, 2),
     occupancy_percent DECIMAL(5, 2),
     timestamp TIMESTAMP DEFAULT NOW()
-);
+) PARTITION BY RANGE (timestamp);
+
+-- Create monthly partitions for traffic sensor readings
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_01 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_02 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_03 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_04 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_05 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_2026_06 PARTITION OF traffic_sensor_readings
+    FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+-- Default partition for future data
+CREATE TABLE IF NOT EXISTS traffic_sensor_readings_default PARTITION OF traffic_sensor_readings DEFAULT;
 
 -- Traffic flow analytics table
 CREATE TABLE IF NOT EXISTS traffic_flow (
     id SERIAL PRIMARY KEY,
-    intersection_id VARCHAR(50) REFERENCES intersections(id),
+    intersection_id VARCHAR(50) REFERENCES intersections(id) ON DELETE CASCADE,
     direction VARCHAR(50),
     vehicle_count INT DEFAULT 0,
     average_speed DECIMAL(5, 2),
@@ -94,7 +110,7 @@ CREATE TABLE IF NOT EXISTS traffic_flow (
 CREATE TABLE IF NOT EXISTS traffic_incidents (
     id VARCHAR(50) PRIMARY KEY,
     type VARCHAR(50) NOT NULL, -- accident, congestion, road_closure, construction
-    intersection_id VARCHAR(50) REFERENCES intersections(id),
+    intersection_id VARCHAR(50) REFERENCES intersections(id) ON DELETE SET NULL,
     latitude DECIMAL(10, 8),
     longitude DECIMAL(11, 8),
     description TEXT,
@@ -143,8 +159,8 @@ CREATE TABLE IF NOT EXISTS transit_stops (
 -- Route stops junction table (for route sequences)
 CREATE TABLE IF NOT EXISTS route_stops (
     id SERIAL PRIMARY KEY,
-    route_id VARCHAR(50) REFERENCES transit_routes(id),
-    stop_id VARCHAR(50) REFERENCES transit_stops(id),
+    route_id VARCHAR(50) REFERENCES transit_routes(id) ON DELETE CASCADE,
+    stop_id VARCHAR(50) REFERENCES transit_stops(id) ON DELETE CASCADE,
     sequence_order INT NOT NULL,
     distance_from_start DECIMAL(6, 2),
     estimated_arrival_offset INT, -- minutes from route start
@@ -154,8 +170,8 @@ CREATE TABLE IF NOT EXISTS route_stops (
 -- Transit schedules table
 CREATE TABLE IF NOT EXISTS transit_schedules (
     id SERIAL PRIMARY KEY,
-    route_id VARCHAR(50) REFERENCES transit_routes(id),
-    stop_id VARCHAR(50) REFERENCES transit_stops(id),
+    route_id VARCHAR(50) REFERENCES transit_routes(id) ON DELETE CASCADE,
+    stop_id VARCHAR(50) REFERENCES transit_stops(id) ON DELETE CASCADE,
     day_type VARCHAR(20) NOT NULL, -- weekday, saturday, sunday, holiday
     arrival_time TIME NOT NULL,
     departure_time TIME,
@@ -165,7 +181,7 @@ CREATE TABLE IF NOT EXISTS transit_schedules (
 -- Transit vehicles table
 CREATE TABLE IF NOT EXISTS transit_vehicles (
     id VARCHAR(50) PRIMARY KEY,
-    route_id VARCHAR(50) REFERENCES transit_routes(id),
+    route_id VARCHAR(50) REFERENCES transit_routes(id) ON DELETE SET NULL,
     vehicle_type VARCHAR(50) NOT NULL, -- bus, tram, electric_bus
     capacity INT NOT NULL DEFAULT 50,
     license_plate VARCHAR(20),
@@ -174,7 +190,7 @@ CREATE TABLE IF NOT EXISTS transit_vehicles (
     last_longitude DECIMAL(11, 8),
     current_speed DECIMAL(5, 2),
     heading DECIMAL(5, 2),
-    next_stop_id VARCHAR(50) REFERENCES transit_stops(id),
+    next_stop_id VARCHAR(50) REFERENCES transit_stops(id) ON DELETE SET NULL,
     eta_next_stop INT, -- minutes
     passenger_count INT DEFAULT 0,
     last_updated TIMESTAMP DEFAULT NOW(),
@@ -184,7 +200,7 @@ CREATE TABLE IF NOT EXISTS transit_vehicles (
 -- Vehicle position history (for tracking)
 CREATE TABLE IF NOT EXISTS vehicle_position_history (
     id SERIAL PRIMARY KEY,
-    vehicle_id VARCHAR(50) REFERENCES transit_vehicles(id),
+    vehicle_id VARCHAR(50) REFERENCES transit_vehicles(id) ON DELETE CASCADE,
     latitude DECIMAL(10, 8) NOT NULL,
     longitude DECIMAL(11, 8) NOT NULL,
     speed DECIMAL(5, 2),
@@ -217,7 +233,7 @@ CREATE TABLE IF NOT EXISTS parking_lots (
 -- Parking rates table (time-based pricing)
 CREATE TABLE IF NOT EXISTS parking_rates (
     id SERIAL PRIMARY KEY,
-    lot_id VARCHAR(50) REFERENCES parking_lots(id),
+    lot_id VARCHAR(50) REFERENCES parking_lots(id) ON DELETE CASCADE,
     rate_type VARCHAR(50) NOT NULL, -- hourly, daily, monthly, event
     start_time TIME,
     end_time TIME,
@@ -233,7 +249,7 @@ CREATE TABLE IF NOT EXISTS parking_rates (
 -- Parking spaces table (individual spots)
 CREATE TABLE IF NOT EXISTS parking_spaces (
     id VARCHAR(50) PRIMARY KEY,
-    lot_id VARCHAR(50) REFERENCES parking_lots(id),
+    lot_id VARCHAR(50) REFERENCES parking_lots(id) ON DELETE CASCADE,
     space_number VARCHAR(20) NOT NULL,
     space_type VARCHAR(50) DEFAULT 'standard', -- standard, handicapped, electric, motorcycle, compact, oversized
     level VARCHAR(20) DEFAULT '1', -- for multi-level garages
@@ -246,8 +262,8 @@ CREATE TABLE IF NOT EXISTS parking_spaces (
 -- Parking occupancy log (real-time tracking)
 CREATE TABLE IF NOT EXISTS parking_occupancy_log (
     id SERIAL PRIMARY KEY,
-    space_id VARCHAR(50) REFERENCES parking_spaces(id),
-    lot_id VARCHAR(50) REFERENCES parking_lots(id),
+    space_id VARCHAR(50) REFERENCES parking_spaces(id) ON DELETE CASCADE,
+    lot_id VARCHAR(50) REFERENCES parking_lots(id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL, -- occupied, vacated
     detected_at TIMESTAMP DEFAULT NOW(),
     vehicle_type VARCHAR(50),
@@ -257,8 +273,8 @@ CREATE TABLE IF NOT EXISTS parking_occupancy_log (
 -- Parking reservations table
 CREATE TABLE IF NOT EXISTS parking_reservations (
     id VARCHAR(50) PRIMARY KEY,
-    lot_id VARCHAR(50) REFERENCES parking_lots(id),
-    space_id VARCHAR(50) REFERENCES parking_spaces(id),
+    lot_id VARCHAR(50) REFERENCES parking_lots(id) ON DELETE CASCADE,
+    space_id VARCHAR(50) REFERENCES parking_spaces(id) ON DELETE SET NULL,
     vehicle_license_plate VARCHAR(20),
     driver_name VARCHAR(255),
     driver_phone VARCHAR(50),
@@ -304,7 +320,7 @@ CREATE TABLE IF NOT EXISTS energy_zones (
 -- Smart meters table
 CREATE TABLE IF NOT EXISTS smart_meters (
     id VARCHAR(50) PRIMARY KEY,
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE SET NULL,
     meter_type VARCHAR(50) NOT NULL, -- residential, commercial, industrial
     location VARCHAR(255),
     latitude DECIMAL(10, 8),
@@ -318,10 +334,10 @@ CREATE TABLE IF NOT EXISTS smart_meters (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Energy consumption readings (time-series)
+-- Energy consumption readings (time-series, partitioned by month)
 CREATE TABLE IF NOT EXISTS energy_consumption_readings (
-    id SERIAL PRIMARY KEY,
-    meter_id VARCHAR(50) REFERENCES smart_meters(id),
+    id SERIAL,
+    meter_id VARCHAR(50) REFERENCES smart_meters(id) ON DELETE CASCADE,
     usage_kwh DECIMAL(10, 4) NOT NULL,
     voltage DECIMAL(6, 2),
     current_amps DECIMAL(6, 2),
@@ -330,12 +346,28 @@ CREATE TABLE IF NOT EXISTS energy_consumption_readings (
     demand_kw DECIMAL(8, 2),
     reading_type VARCHAR(20) DEFAULT 'actual', -- actual, estimated, corrected
     timestamp TIMESTAMP DEFAULT NOW()
-);
+) PARTITION BY RANGE (timestamp);
+
+-- Create monthly partitions for energy readings
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_01 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_02 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_03 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_04 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_05 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_2026_06 PARTITION OF energy_consumption_readings
+    FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+-- Default partition for future data
+CREATE TABLE IF NOT EXISTS energy_consumption_readings_default PARTITION OF energy_consumption_readings DEFAULT;
 
 -- Grid load monitoring
 CREATE TABLE IF NOT EXISTS grid_load (
     id SERIAL PRIMARY KEY,
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE CASCADE,
     current_load_mw DECIMAL(8, 2) NOT NULL,
     capacity_mw DECIMAL(8, 2) NOT NULL,
     reserve_margin DECIMAL(5, 2),
@@ -359,7 +391,7 @@ CREATE TABLE IF NOT EXISTS renewable_energy_sources (
     efficiency_percent DECIMAL(5, 2),
     weather_factor VARCHAR(20), -- excellent, good, fair, poor
     status VARCHAR(20) DEFAULT 'active', -- active, maintenance, offline
-    grid_zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    grid_zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE SET NULL,
     installation_date TIMESTAMP DEFAULT NOW(),
     last_updated TIMESTAMP DEFAULT NOW()
 );
@@ -367,7 +399,7 @@ CREATE TABLE IF NOT EXISTS renewable_energy_sources (
 -- Renewable output history
 CREATE TABLE IF NOT EXISTS renewable_output_history (
     id SERIAL PRIMARY KEY,
-    source_id VARCHAR(50) REFERENCES renewable_energy_sources(id),
+    source_id VARCHAR(50) REFERENCES renewable_energy_sources(id) ON DELETE CASCADE,
     output_kw DECIMAL(10, 2) NOT NULL,
     efficiency_percent DECIMAL(5, 2),
     weather_conditions VARCHAR(50),
@@ -378,7 +410,7 @@ CREATE TABLE IF NOT EXISTS renewable_output_history (
 CREATE TABLE IF NOT EXISTS demand_response_events (
     id VARCHAR(50) PRIMARY KEY,
     event_type VARCHAR(50) NOT NULL, -- peak_shaving, frequency_regulation, emergency_curtailment, economic
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE SET NULL,
     status VARCHAR(20) DEFAULT 'scheduled', -- scheduled, active, completed, cancelled
     start_time TIMESTAMP NOT NULL,
     end_time TIMESTAMP,
@@ -394,8 +426,8 @@ CREATE TABLE IF NOT EXISTS demand_response_events (
 -- Demand response participants
 CREATE TABLE IF NOT EXISTS demand_response_participants (
     id SERIAL PRIMARY KEY,
-    event_id VARCHAR(50) REFERENCES demand_response_events(id),
-    meter_id VARCHAR(50) REFERENCES smart_meters(id),
+    event_id VARCHAR(50) REFERENCES demand_response_events(id) ON DELETE CASCADE,
+    meter_id VARCHAR(50) REFERENCES smart_meters(id) ON DELETE CASCADE,
     baseline_kwh DECIMAL(10, 4),
     actual_kwh DECIMAL(10, 4),
     reduction_kwh DECIMAL(10, 4),
@@ -407,7 +439,7 @@ CREATE TABLE IF NOT EXISTS demand_response_participants (
 -- Carbon footprint tracking
 CREATE TABLE IF NOT EXISTS carbon_footprint (
     id SERIAL PRIMARY KEY,
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE CASCADE,
     intensity_gco2_per_kwh DECIMAL(8, 2),
     total_generation_mwh DECIMAL(10, 2),
     total_emissions_kgco2 DECIMAL(12, 2),
@@ -421,7 +453,7 @@ CREATE TABLE IF NOT EXISTS carbon_footprint (
 -- Load forecasts
 CREATE TABLE IF NOT EXISTS load_forecasts (
     id SERIAL PRIMARY KEY,
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE CASCADE,
     forecast_hour TIMESTAMP NOT NULL,
     predicted_load_mw DECIMAL(8, 2) NOT NULL,
     confidence_percent DECIMAL(5, 2),
@@ -435,8 +467,8 @@ CREATE TABLE IF NOT EXISTS energy_alerts (
     id VARCHAR(50) PRIMARY KEY,
     alert_type VARCHAR(50) NOT NULL, -- peak_demand, grid_overload, outage, renewable_drop, carbon_threshold
     severity VARCHAR(20) NOT NULL, -- low, medium, high, critical
-    zone_id VARCHAR(50) REFERENCES energy_zones(id),
-    meter_id VARCHAR(50) REFERENCES smart_meters(id),
+    zone_id VARCHAR(50) REFERENCES energy_zones(id) ON DELETE SET NULL,
+    meter_id VARCHAR(50) REFERENCES smart_meters(id) ON DELETE SET NULL,
     message TEXT NOT NULL,
     status VARCHAR(20) DEFAULT 'active', -- active, acknowledged, resolved
     acknowledged_by VARCHAR(100),
@@ -492,7 +524,7 @@ CREATE TABLE IF NOT EXISTS air_quality_sensors (
 -- Air quality readings history
 CREATE TABLE IF NOT EXISTS air_quality_readings (
     id SERIAL PRIMARY KEY,
-    sensor_id VARCHAR(50) REFERENCES air_quality_sensors(id),
+    sensor_id VARCHAR(50) REFERENCES air_quality_sensors(id) ON DELETE CASCADE,
     pm25 DECIMAL(6, 2),
     pm10 DECIMAL(6, 2),
     o3 DECIMAL(6, 2),
@@ -524,7 +556,7 @@ CREATE TABLE IF NOT EXISTS noise_sensors (
 -- Noise level history
 CREATE TABLE IF NOT EXISTS noise_readings (
     id SERIAL PRIMARY KEY,
-    sensor_id VARCHAR(50) REFERENCES noise_sensors(id),
+    sensor_id VARCHAR(50) REFERENCES noise_sensors(id) ON DELETE CASCADE,
     db_level DECIMAL(5, 1) NOT NULL,
     status VARCHAR(20),
     timestamp TIMESTAMP DEFAULT NOW()
@@ -557,7 +589,7 @@ CREATE TABLE IF NOT EXISTS weather_stations (
 -- Weather history
 CREATE TABLE IF NOT EXISTS weather_history (
     id SERIAL PRIMARY KEY,
-    station_id VARCHAR(50) REFERENCES weather_stations(id),
+    station_id VARCHAR(50) REFERENCES weather_stations(id) ON DELETE CASCADE,
     temperature DECIMAL(5, 2),
     humidity DECIMAL(5, 2),
     pressure DECIMAL(7, 2),
@@ -569,7 +601,7 @@ CREATE TABLE IF NOT EXISTS weather_history (
 -- Weather forecast table
 CREATE TABLE IF NOT EXISTS weather_forecast (
     id SERIAL PRIMARY KEY,
-    station_id VARCHAR(50) REFERENCES weather_stations(id),
+    station_id VARCHAR(50) REFERENCES weather_stations(id) ON DELETE CASCADE,
     forecast_date DATE NOT NULL,
     high_temp DECIMAL(5, 2),
     low_temp DECIMAL(5, 2),
@@ -600,7 +632,7 @@ CREATE TABLE IF NOT EXISTS flood_monitoring (
 -- Water level history
 CREATE TABLE IF NOT EXISTS flood_level_history (
     id SERIAL PRIMARY KEY,
-    point_id VARCHAR(50) REFERENCES flood_monitoring(id),
+    point_id VARCHAR(50) REFERENCES flood_monitoring(id) ON DELETE CASCADE,
     water_level DECIMAL(5, 2) NOT NULL,
     status VARCHAR(20),
     trend VARCHAR(20),
@@ -653,6 +685,7 @@ CREATE INDEX IF NOT EXISTS idx_flood_monitoring_status ON flood_monitoring(statu
 CREATE INDEX IF NOT EXISTS idx_flood_history_point ON flood_level_history(point_id);
 CREATE INDEX IF NOT EXISTS idx_flood_history_time ON flood_level_history(timestamp);
 CREATE INDEX IF NOT EXISTS idx_env_reports_date ON environmental_reports(report_date);
+
 -- ============================================
 -- PUBLIC SAFETY SYSTEM
 -- ============================================
@@ -758,16 +791,32 @@ CREATE TABLE IF NOT EXISTS water_sensors (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Water sensor readings history
+-- Water sensor readings history (partitioned by month)
 CREATE TABLE IF NOT EXISTS water_sensor_readings (
-    id SERIAL PRIMARY KEY,
-    sensor_id VARCHAR(50) REFERENCES water_sensors(id),
+    id SERIAL,
+    sensor_id VARCHAR(50) REFERENCES water_sensors(id) ON DELETE CASCADE,
     pressure DECIMAL(5, 2),
     flow_rate DECIMAL(10, 2),
     quality_index DECIMAL(5, 2),
     leak_detected BOOLEAN DEFAULT FALSE,
     timestamp TIMESTAMP DEFAULT NOW()
-);
+) PARTITION BY RANGE (timestamp);
+
+-- Create monthly partitions for water sensor readings
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_01 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_02 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_03 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_04 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_05 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+CREATE TABLE IF NOT EXISTS water_sensor_readings_2026_06 PARTITION OF water_sensor_readings
+    FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+-- Default partition for future data
+CREATE TABLE IF NOT EXISTS water_sensor_readings_default PARTITION OF water_sensor_readings DEFAULT;
 
 -- Water outages table
 CREATE TABLE IF NOT EXISTS water_outages (
@@ -835,6 +884,75 @@ CREATE INDEX IF NOT EXISTS idx_water_outages_status ON water_outages(status);
 CREATE INDEX IF NOT EXISTS idx_waste_routes_status ON waste_routes(status);
 CREATE INDEX IF NOT EXISTS idx_street_lights_status ON street_lights(status);
 CREATE INDEX IF NOT EXISTS idx_maintenance_due ON maintenance_tasks(due);
+
+-- ============================================
+-- CITIZEN ENGAGEMENT PORTAL
+-- ============================================
+
+-- Citizen service requests table
+CREATE TABLE IF NOT EXISTS citizen_service_requests (
+    id VARCHAR(50) PRIMARY KEY,
+    type VARCHAR(100) NOT NULL,
+    location VARCHAR(500) NOT NULL,
+    description TEXT,
+    contact VARCHAR(200),
+    status VARCHAR(20) DEFAULT 'submitted',
+    tracking_number VARCHAR(20),
+    submitted TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Citizen announcements table
+CREATE TABLE IF NOT EXISTS citizen_announcements (
+    id VARCHAR(50) PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    priority VARCHAR(20) DEFAULT 'medium',
+    status VARCHAR(20) DEFAULT 'active',
+    expires TIMESTAMP,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Citizen feedback table
+CREATE TABLE IF NOT EXISTS citizen_feedback (
+    id VARCHAR(50) PRIMARY KEY,
+    category VARCHAR(100) NOT NULL,
+    rating INT CHECK (rating >= 1 AND rating <= 5),
+    comments TEXT,
+    submitted TIMESTAMP DEFAULT NOW()
+);
+
+-- Citizen status updates table
+CREATE TABLE IF NOT EXISTS citizen_status_updates (
+    id SERIAL PRIMARY KEY,
+    service VARCHAR(50) NOT NULL,
+    message TEXT NOT NULL,
+    "time" TIMESTAMP DEFAULT NOW()
+);
+
+-- Citizen notification subscriptions table
+CREATE TABLE IF NOT EXISTS citizen_notification_subscriptions (
+    device_id VARCHAR(100) PRIMARY KEY,
+    preferences TEXT[] DEFAULT '{}',
+    subscribed_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Audit log table (shared compliance)
+CREATE TABLE IF NOT EXISTS audit_log (
+    id SERIAL PRIMARY KEY,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(50),
+    entity_id VARCHAR(50),
+    details JSONB DEFAULT '{}',
+    ip_address VARCHAR(45),
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);
+
 -- Indexes for citizen portal tables
 CREATE INDEX IF NOT EXISTS idx_service_requests_status ON citizen_service_requests(status);
 CREATE INDEX IF NOT EXISTS idx_service_requests_type ON citizen_service_requests(type);
@@ -842,7 +960,8 @@ CREATE INDEX IF NOT EXISTS idx_service_requests_submitted ON citizen_service_req
 CREATE INDEX IF NOT EXISTS idx_announcements_status ON citizen_announcements(status);
 CREATE INDEX IF NOT EXISTS idx_announcements_priority ON citizen_announcements(priority);
 CREATE INDEX IF NOT EXISTS idx_feedback_category ON citizen_feedback(category);
-CREATE INDEX IF NOT EXISTS idx_status_updates_time ON citizen_status_updates(time);
+CREATE INDEX IF NOT EXISTS idx_status_updates_time ON citizen_status_updates("time");
+
 -- ============================================
 -- DIGITAL TWIN SYSTEM
 -- ============================================
@@ -879,8 +998,8 @@ CREATE TABLE IF NOT EXISTS digital_twin_infrastructure (
 -- Sensor synchronization (real-time 3D state)
 CREATE TABLE IF NOT EXISTS digital_twin_sensor_sync (
     id VARCHAR(50) PRIMARY KEY,
-    building_id VARCHAR(50) REFERENCES digital_twin_buildings(id),
-    infrastructure_id VARCHAR(50) REFERENCES digital_twin_infrastructure(id),
+    building_id VARCHAR(50) REFERENCES digital_twin_buildings(id) ON DELETE CASCADE,
+    infrastructure_id VARCHAR(50) REFERENCES digital_twin_infrastructure(id) ON DELETE CASCADE,
     sensor_type VARCHAR(50) NOT NULL, -- occupancy, temperature, vibration, energy
     data JSONB NOT NULL, -- sensor readings
     coordinates JSONB,

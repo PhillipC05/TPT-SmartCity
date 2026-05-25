@@ -4,7 +4,8 @@ const EventEmitter = require('eventemitter3');
 const NodeCache = require('node-cache');
 const { PolynomialRegression } = require('ml-regression');
 const { query } = require('../../shared/db');
-const { responseMiddleware, standardLimiter } = require('../../shared/middleware');
+const { responseMiddleware, standardLimiter, notFoundHandler, errorHandler } = require('../../shared/middleware');
+const { createAuthMiddleware, authErrorHandler } = require('../../shared/middleware/auth');
 const { createHealthRoutes } = require('../../shared/health');
 const { createMetricsRegistry, metricsMiddleware, metricsEndpoint } = require('../../shared/metrics');
 const { initErrorTracking } = require('../../shared/errorTracking');
@@ -14,6 +15,9 @@ app.use(cors());
 app.use(express.json());
 app.use(responseMiddleware);
 app.use(standardLimiter);
+
+// JWT Authentication (health/metrics/status endpoints are public)
+app.use(createAuthMiddleware());
 
 // Prometheus Metrics
 const metrics = createMetricsRegistry('orchestrator_service');
@@ -403,6 +407,10 @@ app.get('/api/optimization/routes', async (req, res) => {
     });
   }
 });
+
+app.use(authErrorHandler);
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`🧠 AI Orchestrator Service running on port ${PORT}`);

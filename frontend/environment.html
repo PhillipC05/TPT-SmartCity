@@ -6,6 +6,7 @@
     <title>TPT Smart City - Environment</title>
 <link href="./output.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/auth.js"></script>
 </head>
 <body class="bg-gray-900 text-white min-h-screen">
     <div class="container mx-auto p-6">
@@ -64,101 +65,150 @@
     </div>
 
     <script>
+        checkAuth();
         let aqiChart;
 
         async function loadEnvironmentData() {
+            await Promise.allSettled([
+                loadAirQuality(),
+                loadNoise(),
+                loadWeather(),
+                loadFlood()
+            ]);
+            document.querySelector && (document.getElementById('lastUpdate') || {}).textContent;
+        }
+
+        async function loadAirQuality() {
             try {
-                const res = await fetch('http://localhost:3006/api/environment/air-quality');
-                const data = await res.json();
-                
-                document.getElementById('aqi').textContent = data.aqi || 'Good';
-                document.getElementById('noiseLevel').textContent = (data.noiseLevel || 65) + ' dB';
-                document.getElementById('temperature').textContent = (data.temperature || 22) + '°C';
-                document.getElementById('floodRisk').textContent = data.floodRisk || 'Low';
-                
-                updateAqiChart(data);
-                updateWeatherDisplay(data);
-                updatePollutantDisplay(data);
-                updateFloodDisplay(data);
-            } catch (error) {
-                document.getElementById('aqi').textContent = 'Good';
-                document.getElementById('noiseLevel').textContent = '65 dB';
-                document.getElementById('temperature').textContent = '22°C';
-                document.getElementById('floodRisk').textContent = 'Low';
+                const data = await apiFetch('/api/environment/air-quality');
+                const aqi = data.averageAqi || 0;
+                document.getElementById('aqi').textContent = aqi;
+                document.getElementById('aqi').className = `text-3xl font-bold mt-2 ${aqi <= 50 ? 'text-green-400' : aqi <= 100 ? 'text-yellow-400' : 'text-red-400'}`;
+                updatePollutantDisplay(data.readings || []);
+                updateAqiChart(aqi);
+            } catch (e) {
+                document.getElementById('aqi').textContent = '--';
+                document.getElementById('pollutantContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
             }
         }
 
-        function updateAqiChart(data) {
+        async function loadNoise() {
+            try {
+                const data = await apiFetch('/api/environment/noise');
+                document.getElementById('noiseLevel').textContent = (data.averageNoiseLevel || '--') + ' dB';
+            } catch (e) {
+                document.getElementById('noiseLevel').textContent = '--';
+            }
+        }
+
+        async function loadWeather() {
+            try {
+                const data = await apiFetch('/api/environment/weather');
+                document.getElementById('temperature').textContent = (data.temperature || '--') + '°C';
+                updateWeatherDisplay(data);
+            } catch (e) {
+                document.getElementById('temperature').textContent = '--';
+                document.getElementById('weatherContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadFlood() {
+            try {
+                const data = await apiFetch('/api/environment/flood');
+                document.getElementById('floodRisk').textContent = (data.floodRisk || '--').toUpperCase();
+                document.getElementById('floodRisk').className = `text-3xl font-bold mt-2 ${data.floodRisk === 'low' ? 'text-green-400' : 'text-yellow-400'}`;
+                updateFloodDisplay(data.levels || []);
+            } catch (e) {
+                document.getElementById('floodRisk').textContent = '--';
+                document.getElementById('floodContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        function updateAqiChart(currentAqi) {
             const ctx = document.getElementById('aqiChart').getContext('2d');
-            
             if (!aqiChart) {
                 aqiChart = new Chart(ctx, {
                     type: 'line',
                     data: {
-                        labels: ['6AM', '8AM', '10AM', '12PM', '2PM', '4PM', '6PM'],
+                        labels: ['6AM', '8AM', '10AM', '12PM', '2PM', '4PM', 'Now'],
                         datasets: [{
                             label: 'AQI',
-                            data: [45, 52, 58, 62, 55, 48, 42],
+                            data: [0, 0, 0, 0, 0, 0, currentAqi],
                             borderColor: '#22C55E',
                             tension: 0.4
                         }]
                     },
                     options: { responsive: true, maintainAspectRatio: false }
                 });
+            } else {
+                const d = aqiChart.data.datasets[0].data;
+                d.shift();
+                d.push(currentAqi);
+                aqiChart.update();
             }
         }
 
         function updateWeatherDisplay(data) {
             const container = document.getElementById('weatherContainer');
             container.innerHTML = `
-                <div class="space-y-2">
-                    <div class="bg-gray-700 rounded p-3">
-                        <div class="flex justify-between"><span>Station A - Downtown</span><span>22°C, 65% humidity</span></div>
+                <div class="space-y-3">
+                    <div class="bg-gray-700 rounded p-4">
+                        <div class="text-lg font-semibold">${data.station || 'City Station'}</div>
+                        <div class="grid grid-cols-2 gap-2 text-sm mt-2">
+                            <div>Temp: <span class="font-bold">${data.temperature || '--'}°C</span></div>
+                            <div>Feels: <span class="font-bold">${data.feelsLike || '--'}°C</span></div>
+                            <div>Humidity: <span class="font-bold">${data.humidity || '--'}%</span></div>
+                            <div>Wind: <span class="font-bold">${data.windSpeed || '--'} m/s ${data.windDirection || ''}</span></div>
+                            <div>Pressure: <span class="font-bold">${data.pressure || '--'} hPa</span></div>
+                            <div>UV Index: <span class="font-bold">${data.uvIndex || '--'}</span></div>
+                        </div>
                     </div>
-                    <div class="bg-gray-700 rounded p-3">
-                        <div class="flex justify-between"><span>Station B - North</span><span>20°C, 70% humidity</span></div>
-                    </div>
-                    <div class="bg-gray-700 rounded p-3">
-                        <div class="flex justify-between"><span>Station C - Industrial</span><span>24°C, 55% humidity</span></div>
-                    </div>
+                    ${(data.forecast || []).slice(0, 3).map(f => `
+                        <div class="bg-gray-700 rounded p-3 flex justify-between">
+                            <span>${f.day}</span>
+                            <span>${f.condition} — ${f.high}°/${f.low}°C</span>
+                        </div>
+                    `).join('')}
                 </div>
             `;
         }
 
-        function updatePollutantDisplay(data) {
+        function updatePollutantDisplay(readings) {
             const container = document.getElementById('pollutantContainer');
+            if (!readings.length) {
+                container.innerHTML = '<div class="text-gray-400 text-sm">No sensor data</div>';
+                return;
+            }
+            const avg = (field) => (readings.reduce((s, r) => s + (r[field] || 0), 0) / readings.length).toFixed(1);
+            const bar = (val, max, color) => `<div class="w-full bg-gray-600 rounded h-2"><div class="${color} h-2 rounded" style="width:${Math.min(val/max*100,100).toFixed(0)}%"></div></div>`;
             container.innerHTML = `
                 <div class="space-y-3">
-                    <div><div class="flex justify-between text-sm mb-1"><span>PM2.5</span><span>25 μg/m³</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 50%"></div></div></div>
-                    <div><div class="flex justify-between text-sm mb-1"><span>PM10</span><span>45 μg/m³</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 45%"></div></div></div>
-                    <div><div class="flex justify-between text-sm mb-1"><span>O₃</span><span>35 ppb</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-yellow-500 h-2 rounded" style="width: 35%"></div></div></div>
-                    <div><div class="flex justify-between text-sm mb-1"><span>NO₂</span><span>20 ppb</span></div><div class="w-full bg-gray-600 rounded h-2"><div class="bg-green-500 h-2 rounded" style="width: 20%"></div></div></div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>PM2.5</span><span>${avg('pm25')} μg/m³</span></div>${bar(avg('pm25'), 150, 'bg-green-500')}</div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>PM10</span><span>${avg('pm10')} μg/m³</span></div>${bar(avg('pm10'), 250, 'bg-green-500')}</div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>O₃</span><span>${avg('o3')} ppb</span></div>${bar(avg('o3'), 100, 'bg-yellow-500')}</div>
+                    <div><div class="flex justify-between text-sm mb-1"><span>NO₂</span><span>${avg('no2')} ppb</span></div>${bar(avg('no2'), 100, 'bg-green-500')}</div>
                 </div>
             `;
         }
 
-        function updateFloodDisplay(data) {
+        function updateFloodDisplay(levels) {
             const container = document.getElementById('floodContainer');
-            container.innerHTML = `
-                <div class="space-y-2">
-                    <div class="bg-gray-700 rounded p-3 flex justify-between">
-                        <span>River Level - Downtown</span>
-                        <span class="text-green-400">2.5m (Normal)</span>
-                    </div>
-                    <div class="bg-gray-700 rounded p-3 flex justify-between">
-                        <span>River Level - North</span>
-                        <span class="text-yellow-400">4.2m (Warning)</span>
-                    </div>
-                    <div class="bg-gray-700 rounded p-3 flex justify-between">
-                        <span>Soil Moisture</span>
-                        <span class="text-green-400">45%</span>
-                    </div>
-                </div>
-            `;
+            if (!levels.length) {
+                container.innerHTML = '<div class="text-gray-400 text-sm">No monitoring data</div>';
+                return;
+            }
+            container.innerHTML = `<div class="space-y-2">${levels.map(l => {
+                const pct = Math.min((l.level / l.warningLevel) * 100, 100).toFixed(0);
+                const color = l.status === 'safe' ? 'text-green-400' : 'text-yellow-400';
+                return `<div class="bg-gray-700 rounded p-3">
+                    <div class="flex justify-between"><span>${l.location}</span><span class="${color}">${l.level}m (${l.status})</span></div>
+                    <div class="w-full bg-gray-600 rounded h-1 mt-2"><div class="bg-blue-500 h-1 rounded" style="width:${pct}%"></div></div>
+                </div>`;
+            }).join('')}</div>`;
         }
 
         loadEnvironmentData();
-        setInterval(loadEnvironmentData, 5000);
+        setInterval(loadEnvironmentData, 30000);
     </script>
 </body>
 </html>

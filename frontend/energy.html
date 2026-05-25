@@ -6,6 +6,7 @@
     <title>TPT Smart City - Energy Dashboard</title>
 <link href="./output.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/auth.js"></script>
 </head>
 <body class="bg-gray-900 text-white min-h-screen">
     <div class="container mx-auto p-6">
@@ -91,65 +92,84 @@
     </div>
 
     <script>
+        checkAuth();
         let energyChart;
 
         async function updateEnergyDashboard() {
+            // Gateway status (public endpoint — no auth)
             try {
-                // Check gateway status
-                const gatewayRes = await fetch('http://localhost:3000/api/status');
-                const gatewayData = await gatewayRes.json();
-                document.getElementById('gatewayStatus').textContent = 'Online';
+                const res = await fetch('http://localhost:3000/api/status');
+                const d = await res.json();
+                document.getElementById('gatewayStatus').textContent = d.data ? 'Online' : 'Error';
                 document.getElementById('gatewayStatus').className = 'text-green-400';
-
-                // Get consumption data
-                const consumptionRes = await fetch('http://localhost:3002/api/energy/consumption');
-                const consumptionData = await consumptionRes.json();
-                
-                // Get grid load
-                const gridRes = await fetch('http://localhost:3002/api/energy/grid/load');
-                const gridData = await gridRes.json();
-                
-                // Get renewable data
-                const renewableRes = await fetch('http://localhost:3002/api/energy/renewable');
-                const renewableData = await renewableRes.json();
-                
-                // Get carbon data
-                const carbonRes = await fetch('http://localhost:3002/api/energy/carbon');
-                const carbonData = await carbonRes.json();
-                
-                // Update metrics
-                document.getElementById('energyStatus').textContent = 'Online';
-                document.getElementById('energyStatus').className = 'text-green-400';
-                
-                document.getElementById('currentUsage').textContent = consumptionData.currentTotal + ' MW';
-                document.getElementById('gridLoad').textContent = gridData.currentLoad + '%';
-                document.getElementById('gridLoad').className = `text-3xl font-bold mt-2 ${
-                    gridData.status === 'critical' ? 'text-red-400' : 
-                    gridData.status === 'warning' ? 'text-yellow-400' : 'text-green-400'
-                }`;
-                document.getElementById('renewablePercent').textContent = renewableData.percentageOfTotal + '%';
-                document.getElementById('carbonIntensity').textContent = carbonData.currentIntensity + ' g/kWh';
-                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
-                
-                updateEnergyChart(consumptionData);
-                updateRenewableDisplay(renewableData);
-                updateCarbonDisplay(carbonData);
-                
-                // Load meter readings
-                loadMeterReadings();
-                loadDemandResponse();
-                
-            } catch (error) {
+            } catch (e) {
                 document.getElementById('gatewayStatus').textContent = 'Offline';
                 document.getElementById('gatewayStatus').className = 'text-red-400';
+            }
+
+            await Promise.allSettled([
+                loadConsumption(),
+                loadGrid(),
+                loadRenewable(),
+                loadCarbon(),
+                loadMeterReadings(),
+                loadDemandResponse()
+            ]);
+
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+        }
+
+        async function loadConsumption() {
+            try {
+                const data = await apiFetch('/api/energy/consumption');
+                document.getElementById('energyStatus').textContent = 'Online';
+                document.getElementById('energyStatus').className = 'text-green-400';
+                document.getElementById('currentUsage').textContent = (data.currentTotal || '--') + ' MW';
+                updateEnergyChart(data.currentTotal || 0);
+            } catch (e) {
                 document.getElementById('energyStatus').textContent = 'Offline';
                 document.getElementById('energyStatus').className = 'text-red-400';
+                document.getElementById('currentUsage').textContent = '--';
             }
         }
 
-        function updateEnergyChart(data) {
+        async function loadGrid() {
+            try {
+                const data = await apiFetch('/api/energy/grid/load');
+                document.getElementById('gridLoad').textContent = (data.currentLoad || '--') + '%';
+                document.getElementById('gridLoad').className = `text-3xl font-bold mt-2 ${
+                    data.status === 'critical' ? 'text-red-400' :
+                    data.status === 'warning' ? 'text-yellow-400' : 'text-green-400'
+                }`;
+            } catch (e) {
+                document.getElementById('gridLoad').textContent = '--';
+            }
+        }
+
+        async function loadRenewable() {
+            try {
+                const data = await apiFetch('/api/energy/renewable');
+                document.getElementById('renewablePercent').textContent = (data.percentageOfTotal || '--') + '%';
+                updateRenewableDisplay(data);
+            } catch (e) {
+                document.getElementById('renewablePercent').textContent = '--';
+                document.getElementById('renewableContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        async function loadCarbon() {
+            try {
+                const data = await apiFetch('/api/energy/carbon');
+                document.getElementById('carbonIntensity').textContent = (data.currentIntensity || '--') + ' g/kWh';
+                updateCarbonDisplay(data);
+            } catch (e) {
+                document.getElementById('carbonIntensity').textContent = '--';
+                document.getElementById('carbonContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
+            }
+        }
+
+        function updateEnergyChart(currentValue) {
             const ctx = document.getElementById('energyChart').getContext('2d');
-            
             if (!energyChart) {
                 energyChart = new Chart(ctx, {
                     type: 'line',
@@ -157,23 +177,20 @@
                         labels: Array(8).fill(''),
                         datasets: [{
                             label: 'Energy Consumption (MW)',
-                            data: data.hourlyHistory || Array(8).fill(0),
+                            data: Array(8).fill(currentValue),
                             borderColor: '#F59E0B',
                             tension: 0.4,
                             fill: true,
                             backgroundColor: 'rgba(245, 158, 11, 0.1)'
                         }]
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false
-                    }
+                    options: { responsive: true, maintainAspectRatio: false }
                 });
+            } else {
+                energyChart.data.datasets[0].data.shift();
+                energyChart.data.datasets[0].data.push(currentValue);
+                energyChart.update();
             }
-
-            energyChart.data.datasets[0].data.shift();
-            energyChart.data.datasets[0].data.push(Math.floor(Math.random() * 50) + 220);
-            energyChart.update();
         }
 
         function updateRenewableDisplay(data) {
@@ -182,59 +199,55 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div class="bg-gray-700 rounded p-4">
                         <div class="text-sm text-gray-400">Solar Output</div>
-                        <div class="text-2xl font-bold text-yellow-400">${data.solar.currentOutput} MW</div>
-                        <div class="text-xs text-gray-500 mt-1">${data.solar.capacity} MW capacity</div>
+                        <div class="text-2xl font-bold text-yellow-400">${data.solar?.currentOutput || '--'} MW</div>
+                        <div class="text-xs text-gray-500 mt-1">${data.solar?.capacity || '--'} MW capacity</div>
                     </div>
                     <div class="bg-gray-700 rounded p-4">
                         <div class="text-sm text-gray-400">Wind Output</div>
-                        <div class="text-2xl font-bold text-blue-400">${data.wind.currentOutput} MW</div>
-                        <div class="text-xs text-gray-500 mt-1">${data.wind.windSpeed} m/s winds</div>
+                        <div class="text-2xl font-bold text-blue-400">${data.wind?.currentOutput || '--'} MW</div>
+                        <div class="text-xs text-gray-500 mt-1">${data.wind?.windSpeed || '--'} m/s winds</div>
                     </div>
                 </div>
                 <div class="mt-4 text-center text-sm text-gray-400">
-                    Total Renewable: ${data.totalRenewable} MW
+                    Total Renewable: ${data.totalRenewable || '--'} MW
                 </div>
             `;
         }
 
         function updateCarbonDisplay(data) {
             const container = document.getElementById('carbonContainer');
-            const percentage = Math.min((data.currentIntensity / data.targetIntensity) * 100, 100);
-            
+            const percentage = data.targetIntensity
+                ? Math.min((data.currentIntensity / data.targetIntensity) * 100, 100)
+                : 0;
             container.innerHTML = `
                 <div class="mb-4">
                     <div class="flex justify-between mb-2">
                         <span>Current Intensity</span>
-                        <span>${data.currentIntensity} g/kWh</span>
+                        <span>${data.currentIntensity || '--'} g/kWh</span>
                     </div>
                     <div class="w-full bg-gray-600 rounded-full h-3">
-                        <div class="h-3 rounded-full ${data.trend === 'decreasing' ? 'bg-green-500' : 'bg-red-500'}" 
-                             style="width: ${percentage}%"></div>
+                        <div class="h-3 rounded-full ${data.trend === 'decreasing' ? 'bg-green-500' : 'bg-red-500'}"
+                             style="width: ${percentage.toFixed(0)}%"></div>
                     </div>
-                    <div class="text-xs text-gray-500 mt-1">Target: ${data.targetIntensity} g/kWh</div>
+                    <div class="text-xs text-gray-500 mt-1">Target: ${data.targetIntensity || '--'} g/kWh</div>
                 </div>
                 <div class="flex justify-between text-sm">
                     <span>Daily Total:</span>
-                    <span class="font-semibold">${data.dailyTotal.toLocaleString()} kg CO₂</span>
+                    <span class="font-semibold">${(data.dailyTotal || 0).toLocaleString()} kg CO₂</span>
                 </div>
                 <div class="flex justify-between text-sm">
                     <span>Trend:</span>
-                    <span class="${data.trend === 'decreasing' ? 'text-green-400' : 'text-red-400'}">${data.trend}</span>
+                    <span class="${data.trend === 'decreasing' ? 'text-green-400' : 'text-red-400'}">${data.trend || '--'}</span>
                 </div>
             `;
         }
 
         async function loadMeterReadings() {
             try {
-                const response = await fetch('http://localhost:3002/api/energy/meter/readings');
-                const data = await response.json();
-                
+                const data = await apiFetch('/api/energy/meters/readings');
                 const container = document.getElementById('meterContainer');
-                container.innerHTML = `<div class="text-sm text-gray-400 mb-3">
-                    Active meters: ${data.active} / ${data.totalMeters}
-                </div>`;
-                
-                data.readings.forEach(meter => {
+                container.innerHTML = `<div class="text-sm text-gray-400 mb-3">Active meters: ${data.active || 0} / ${data.totalMeters || 0}</div>`;
+                (data.readings || []).forEach(meter => {
                     const item = document.createElement('div');
                     item.className = 'bg-gray-700 rounded p-3 mb-2';
                     item.innerHTML = `
@@ -247,35 +260,22 @@
                     `;
                     container.appendChild(item);
                 });
-            } catch (error) {
-                document.getElementById('meterContainer').innerHTML = 
-                    '<div class="text-red-400">Failed to load meter data</div>';
+            } catch (e) {
+                document.getElementById('meterContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load meter data</div>';
             }
         }
 
         async function loadDemandResponse() {
             try {
-                const response = await fetch('http://localhost:3002/api/energy/demand');
-                const data = await response.json();
-                
-                const container = document.getElementById('demandContainer');
-                container.innerHTML = `
-                    <div class="mb-4">
-                        <div class="flex justify-between">
-                            <span>Active Events:</span>
-                            <span class="font-semibold">${data.activeEvents}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span>Participants:</span>
-                            <span class="font-semibold">${data.participatingCustomers}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span>Reduction:</span>
-                            <span class="font-semibold">${data.currentReduction}% / ${data.loadReductionTarget}%</span>
-                        </div>
+                const data = await apiFetch('/api/energy/demand');
+                document.getElementById('demandContainer').innerHTML = `
+                    <div class="mb-4 space-y-1">
+                        <div class="flex justify-between"><span>Active Events:</span><span class="font-semibold">${data.activeEvents || 0}</span></div>
+                        <div class="flex justify-between"><span>Participants:</span><span class="font-semibold">${data.participatingCustomers || 0}</span></div>
+                        <div class="flex justify-between"><span>Reduction:</span><span class="font-semibold">${data.currentReduction || 0}% / ${data.loadReductionTarget || 0}%</span></div>
                     </div>
                     <div class="space-y-2">
-                        ${data.events.map(event => `
+                        ${(data.events || []).map(event => `
                             <div class="bg-gray-700 rounded p-3">
                                 <div class="font-semibold">${event.type.replace('_', ' ').toUpperCase()}</div>
                                 <div class="text-xs text-gray-500">Started: ${new Date(event.started).toLocaleTimeString()}</div>
@@ -283,17 +283,13 @@
                         `).join('')}
                     </div>
                 `;
-            } catch (error) {
-                document.getElementById('demandContainer').innerHTML = 
-                    '<div class="text-red-400">Failed to load demand response data</div>';
+            } catch (e) {
+                document.getElementById('demandContainer').innerHTML = '<div class="text-red-400 text-sm">Failed to load</div>';
             }
         }
 
-        // Initial update
         updateEnergyDashboard();
-
-        // Refresh every 5 seconds
-        setInterval(updateEnergyDashboard, 5000);
+        setInterval(updateEnergyDashboard, 30000);
     </script>
 </body>
 </html>

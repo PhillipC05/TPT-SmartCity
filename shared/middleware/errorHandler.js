@@ -37,7 +37,7 @@ function errorHandler(err, req, res, _next) {
   if (err.code === '23505') {
     return res.status(409).json({
       success: false,
-      error: 'Duplicate entry — resource already exists'
+      error: 'Resource already exists'
     });
   }
 
@@ -54,6 +54,10 @@ function errorHandler(err, req, res, _next) {
     success: false,
     error: statusCode === 500 ? 'Internal server error' : err.message
   });
+  // Log full error details server-side only
+  if (statusCode >= 500) {
+    console.error(`[${new Date().toISOString()}] Internal error:`, err);
+  }
 }
 
 /**

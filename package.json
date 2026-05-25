@@ -15,13 +15,14 @@
     "shared"
   ],
   "dependencies": {
+    "http-proxy": "1.18.1",
+    "http-proxy-middleware": "2.0.7",
     "pg": "^8.12.0"
   },
   "devDependencies": {
     "eslint": "^8.57.0",
     "prettier": "^3.2.5"
   },
-
   "scripts": {
     "dev": "npm run dev --workspaces",
     "build": "npm run build --workspaces",
@@ -34,10 +35,9 @@
     "test:integration": "node tests/integration.test.js",
     "services:install": "npm --prefix services/traffic-service install && npm --prefix energy-service install && npm --prefix environment-service install && npm --prefix citizen-portal install && npm --prefix safety-service install && npm --prefix water-service install && npm --prefix digital-twin install && npm --prefix orchestrator install"
   },
-
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tpt/smart-city.git"
+    "url": "git+https://github.com/PhillipC05/TPT-SmartCity.git"
   },
   "keywords": [
     "smart-city",

@@ -13,6 +13,7 @@
     "express": "^4.19.2",
     "express-rate-limit": "^7.5.1",
     "ml-regression": "^5.2.0",
+    "express-jwt": "^8.5.1",
     "node-cache": "^5.1.2",
     "pg": "^8.12.0",
     "prom-client": "^15.1.0",

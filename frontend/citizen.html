@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TPT Smart City - Citizen Portal</title>
 <link href="./output.css" rel="stylesheet">
+    <script src="js/auth.js"></script>
 </head>
 <body class="bg-gray-900 text-white min-h-screen">
     <div class="container mx-auto p-6">
@@ -141,39 +142,55 @@
     </div>
 
     <script>
+        checkAuth();
         let selectedRating = 3;
         let notificationPrefs = { emergency: true, maintenance: true, announcements: false };
 
         async function updateCitizenDashboard() {
+            await Promise.allSettled([
+                loadRequests(),
+                loadAnnouncements(),
+                loadStatusUpdates(),
+                loadFeedback()
+            ]);
+        }
+
+        async function loadRequests() {
             try {
-                const requestsRes = await fetch('http://localhost:3004/api/citizen/requests');
-                const requestsData = await requestsRes.json();
-                
-                const announcementsRes = await fetch('http://localhost:3004/api/citizen/announcements');
-                const announcementsData = await announcementsRes.json();
-                
-                const updatesRes = await fetch('http://localhost:3004/api/citizen/status-updates');
-                const updatesData = await updatesRes.json();
-
-                const feedbackRes = await fetch('http://localhost:3004/api/citizen/feedback/recent?limit=5');
-                const feedbackData = await feedbackRes.json();
-
-                // Update metrics
+                const requestsData = await apiFetch('/api/citizen/requests');
                 document.getElementById('portalStatus').textContent = 'Online';
                 document.getElementById('portalStatus').className = 'text-3xl font-bold mt-2 text-green-400';
                 document.getElementById('openRequests').textContent = requestsData.openRequests || 0;
-                document.getElementById('activeAnnouncements').textContent = announcementsData.active || 0;
-                document.getElementById('recentFeedback').textContent = feedbackData.total || 0;
-                
                 updateRequestsDisplay(requestsData);
-                updateAnnouncementsDisplay(announcementsData);
-                updateStatusUpdatesDisplay(updatesData);
-                updateFeedbackDisplay(feedbackData);
-                
-            } catch (error) {
+            } catch (e) {
                 document.getElementById('portalStatus').textContent = 'Offline';
                 document.getElementById('portalStatus').className = 'text-3xl font-bold mt-2 text-red-400';
-                console.error('Dashboard update error:', error);
+            }
+        }
+
+        async function loadAnnouncements() {
+            try {
+                const announcementsData = await apiFetch('/api/citizen/announcements');
+                document.getElementById('activeAnnouncements').textContent = announcementsData.active || 0;
+                updateAnnouncementsDisplay(announcementsData);
+            } catch (e) {
+                document.getElementById('activeAnnouncements').textContent = '--';
+            }
+        }
+
+        async function loadStatusUpdates() {
+            try {
+                const updatesData = await apiFetch('/api/citizen/status-updates');
+                updateStatusUpdatesDisplay(updatesData);
+            } catch (e) {}
+        }
+
+        async function loadFeedback() {
+            try {
+                const feedbackData = await apiFetch('/api/citizen/feedback/recent?limit=5');
+                document.getElementById('recentFeedback').textContent = feedbackData.total || 0;
+            } catch (e) {
+                document.getElementById('recentFeedback').textContent = '--';
             }
         }
 
@@ -249,23 +266,17 @@
             }
             
             try {
-                const response = await fetch('http://localhost:3004/api/citizen/requests', {
+                await apiFetch('/api/citizen/requests', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type, location, description, contact })
                 });
-                
-                if (response.ok) {
-                    alert('✅ Request submitted successfully!');
-                    document.getElementById('requestLocation').value = '';
-                    document.getElementById('requestDescription').value = '';
-                    document.getElementById('requestContact').value = '';
-                    updateCitizenDashboard();
-                } else {
-                    alert('Failed to submit request. Please try again.');
-                }
+                alert('Request submitted successfully!');
+                document.getElementById('requestLocation').value = '';
+                document.getElementById('requestDescription').value = '';
+                document.getElementById('requestContact').value = '';
+                updateCitizenDashboard();
             } catch (error) {
-                alert('Connection error. Please check if the service is running.');
+                alert('Failed to submit request: ' + error.message);
             }
         }
 
@@ -286,22 +297,16 @@
             }
             
             try {
-                const response = await fetch('http://localhost:3004/api/citizen/feedback', {
+                await apiFetch('/api/citizen/feedback', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ category, rating: selectedRating, comments })
                 });
-                
-                if (response.ok) {
-                    alert('✅ Thank you for your feedback!');
-                    document.getElementById('feedbackComments').value = '';
-                    setRating(3);
-                    updateCitizenDashboard();
-                } else {
-                    alert('Failed to submit feedback');
-                }
+                alert('Thank you for your feedback!');
+                document.getElementById('feedbackComments').value = '';
+                setRating(3);
+                updateCitizenDashboard();
             } catch (error) {
-                alert('Connection error. Please check if the service is running.');
+                alert('Failed to submit feedback: ' + error.message);
             }
         }
 
@@ -311,17 +316,16 @@
             notificationPrefs.announcements = document.getElementById('pref-announce').checked;
             
             try {
-                await fetch('http://localhost:3004/api/citizen/notifications/subscribe', {
+                await apiFetch('/api/citizen/notifications/subscribe', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         deviceId: 'browser-' + Date.now(),
                         preferences: Object.keys(notificationPrefs).filter(k => notificationPrefs[k])
                     })
                 });
-                alert('✅ Notification preferences updated');
+                alert('Notification preferences updated');
             } catch (error) {
-                alert('Failed to update preferences');
+                alert('Failed to update preferences: ' + error.message);
             }
         }
 
